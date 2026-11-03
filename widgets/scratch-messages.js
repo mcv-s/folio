@@ -32,16 +32,18 @@ export async function init(scratchMessages) {
     );
     const data = '{"count":0}'
 
-    if (scratchMessages.hideIfZero) {
 
-      console.log(
-        `Hiding widget because "hideIfZero" is enabled.`
-      );
-      return;
-    }
 
 
   }
+
+
+    if (data.count < scratchMessages.minimumCount) {
+      console.log(
+        `Hiding widget because minimum count is not met.`
+      );
+      return;
+    }
 
 
 

@@ -101,10 +101,10 @@
           "default": ""
         },
         {
-          "key": "hideIfZero",
-          "label": "Hide the widget if the user has no messages.",
-          "type": "toggle",
-          "default": false
+          "key": "minimumCount",
+          "label": "Message number needs to be at least this number to show the widget",
+          "type": "number",
+          "default": 1
         }
       ]
     },
