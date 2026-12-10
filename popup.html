@@ -7,7 +7,8 @@
   <title>Folio: Settings</title>
 
   <link rel="stylesheet" href="styleVars.css">
-  <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css" media="not all" id="previewIcons">
+  <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css" media="not all"
+    id="previewIcons">
   <style>
     body {
       margin: 0 auto;
@@ -77,7 +78,7 @@
       border: 1px solid var(--border);
     }
 
-    #previewBanner > i {
+    #previewBanner>i {
       font-size: 18px;
     }
 
@@ -435,6 +436,8 @@
       </span>
     </label>
 
+
+
     <hr>
     <div class="title">Image Link</div>
 
@@ -470,6 +473,23 @@
     <input type="range" id="blurSlider" min="0" max="20" value="0" step="1" style="width:100%;">
 
     <div class="hint">Controls background blur (0–20px)</div>
+
+
+
+    <br><div class="title">Background Blur</div>
+
+    <row>
+      <output id="brightnessValue" for="brightnessSlider" hidden>50%</output>
+      <input type="range" id="brightnessSlider" min="0" max="100" step="1" value="50" aria-describedby="brightnessHint"
+        style="width:100%;">
+    </row>
+
+    <div id="brightnessHint" class="hint">0% black · 50% original · 100% white</div>
+
+
+
+
+
   </div>
 
 
@@ -790,7 +810,8 @@
           </span>
         </label>
 
-        <textarea id="cssBox" aria-label="Custom CSS" aria-describedby="customCSSHint" placeholder="Write custom CSS for your new tab..." style="min-height: 180px;"></textarea>
+        <textarea id="cssBox" aria-label="Custom CSS" aria-describedby="customCSSHint"
+          placeholder="Write custom CSS for your new tab..." style="min-height: 180px;"></textarea>
         <div class="hint" id="customCSSHint">Edits save automatically.</div>
       </div>
 

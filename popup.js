@@ -435,6 +435,30 @@ starsAnimationToggle.addEventListener("change", (e) => {
 bindToggle("bgLinkToggle", BG_USE_LINK_KEY);
 bindTextInput(bgLinkInput, BG_LINK_KEY);
 
+const BRIGHTNESS_KEY = "bgBrightness";
+const brightnessSlider = document.getElementById("brightnessSlider");
+const brightnessValue = document.getElementById("brightnessValue");
+
+function renderBrightness(value) {
+  brightnessSlider.value = value ?? 50;
+  brightnessValue.value = `${brightnessSlider.value}%`;
+}
+
+observeSetting(BRIGHTNESS_KEY, (value) => {
+  if (document.activeElement !== brightnessSlider) renderBrightness(value);
+});
+
+brightnessSlider.addEventListener("input", () => {
+  brightnessValue.value = `${brightnessSlider.value}%`;
+  storage.set({ [BRIGHTNESS_KEY]: brightnessSlider.valueAsNumber });
+});
+
+brightnessSlider.addEventListener("blur", () => {
+  storage.get(BRIGHTNESS_KEY, (data) => {
+    if (document.activeElement !== brightnessSlider) renderBrightness(data[BRIGHTNESS_KEY]);
+  });
+});
+
 
 
 

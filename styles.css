@@ -11,6 +11,13 @@ body {
     display: block;
 }
 
+#backgroundBrightness {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+}
+
 .preview-prompt:not([hidden]) {
     position: fixed;
     top: 20px;

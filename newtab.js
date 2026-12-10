@@ -56,6 +56,7 @@ if (isPreview) document.getElementById("previewPrompt").hidden = false;
     starsAnimation: true,
     bgImage: "Images/theme_bg.png",
     bgBlur: 15,
+    bgBrightness: 50,
     bgRandom: false,
     bgUseImageLink: false,
     bgImageLink: "",
@@ -606,6 +607,21 @@ if (isPreview) document.getElementById("previewPrompt").hidden = false;
     starsAnimationEnabled = enabled !== false;
     updateStarsAnimation();
   });
+
+  const brightnessLayer = document.getElementById("backgroundBrightness");
+
+  function applyBackgroundBrightness(value) {
+    const brightness = Number(value ?? FOLIO_DEFAULTS.bgBrightness);
+    const level = Number.isFinite(brightness)
+      ? Math.min(100, Math.max(0, brightness))
+      : FOLIO_DEFAULTS.bgBrightness;
+    const color = level < 50 ? "0 0 0" : "255 255 255";
+    const opacity = Math.abs(level - 50) / 50;
+    brightnessLayer.style.backgroundColor = `rgb(${color} / ${opacity})`;
+  }
+
+  storage.watch("bgBrightness", applyBackgroundBrightness);
+  storage.get("bgBrightness", (data) => applyBackgroundBrightness(data.bgBrightness));
 
   /* Redirect if the user wants */
 
