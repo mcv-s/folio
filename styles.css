@@ -38,6 +38,15 @@ canvas {
     flex-shrink: 0;
 }
 
+#searchBar[inert] {
+    visibility: hidden;
+}
+
+#searchBar[hidden],
+.ai-bubble[hidden] {
+    display: none;
+}
+
 .ai-bubble {
     position: relative;
     display: inline-flex;

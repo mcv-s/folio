@@ -52,18 +52,16 @@ async function loadEnabledWidgets(integrations, widgetDefinitions) {
   );
 }
 
-window.addEventListener("load", () => {
-  storage.get(["integrations", "24hourTime"], async (data) => {
-    const integrations = data.integrations || {};
+storage.get(["integrations", "24hourTime"], async (data) => {
+  const integrations = data.integrations || {};
 
-    set24HourPreference(data["24hourTime"] === true);
+  set24HourPreference(data["24hourTime"] === true);
 
-    try {
-      const widgetDefinitions = await getWidgetDefinitions();
-      resetDisabledWidgetState(integrations, widgetDefinitions);
-      await loadEnabledWidgets(integrations, widgetDefinitions);
-    } catch (err) {
-      console.error("Widget bootstrap failed:", err);
-    }
-  });
+  try {
+    const widgetDefinitions = await getWidgetDefinitions();
+    resetDisabledWidgetState(integrations, widgetDefinitions);
+    await loadEnabledWidgets(integrations, widgetDefinitions);
+  } catch (err) {
+    console.error("Widget bootstrap failed:", err);
+  }
 });

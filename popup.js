@@ -243,9 +243,7 @@ async function loadAIProviders() {
 
   try {
 
-    const response = await fetch(
-      chrome.runtime.getURL("aiProviders.json")
-    );
+    const response = await fetch("aiProviders.json");
 
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}`);
