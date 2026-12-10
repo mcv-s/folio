@@ -1007,12 +1007,18 @@ if (isPreview) {
 
 const exportButton = document.getElementById("exportData");
 const importButton = document.getElementById("importData");
+const exportAddonPlacement = document.getElementById("exportAddonPlacement");
+
+exportAddonPlacement.checked = localStorage.getItem("exportAddonPlacement") !== "false";
+exportAddonPlacement.addEventListener("change", () => {
+  localStorage.setItem("exportAddonPlacement", String(exportAddonPlacement.checked));
+});
 
 
 // Export
 if (exportButton) {
   exportButton.addEventListener("click", () => {
-    storage.exportData("folio-backup.json");
+    storage.exportData(undefined, { includeAddonPlacement: exportAddonPlacement.checked });
   });
 }
 

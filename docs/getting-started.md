@@ -45,7 +45,7 @@ We reccomend pinning Folio (the pin icon circled in red) so you'll always have e
 
 ## Importing Data
 
-If you've had Folio in the past, you may have downloaded your settings + addons configuration in a file: it would probably be called "folio-backup.json"
+If you backed up Folio before, look for a file like `folio_backup_11_9_26.json` or `folio-backup.json`.
 
 <br>
 

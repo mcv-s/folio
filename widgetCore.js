@@ -458,8 +458,8 @@ export function restoreWidgetState(el) {
   el._folioAnchor = state.anchor || { x: 0, y: 0 };
   el._folioAnchorOffsets = state.anchorOffsets || { x: ANCHOR_MARGIN, y: ANCHOR_MARGIN };
 
-  if (state.width) el.style.width = state.width;
-  if (state.height) el.style.height = state.height;
+  el.style.width = state.width || "";
+  el.style.height = state.height || "";
 
   applyWidgetAnchor(el, el._folioAnchor, position.centerX, position.centerY, el._folioAnchorOffsets);
 }
@@ -472,6 +472,19 @@ export function clearWidgetState(id) {
 
 let lastViewportScale = window.visualViewport?.scale ?? 1;
 
+window.addEventListener("storage", (event) => {
+  if (event.storageArea !== localStorage || event.key !== widgetStateKey) return;
+
+  const previous = JSON.parse(event.oldValue || "{}");
+  const current = loadState();
+  widgetLayer.querySelectorAll(".widget").forEach((widget) => {
+    const layout = current[widget.id];
+    if (layout && JSON.stringify(layout) !== JSON.stringify(previous?.[widget.id])) {
+      restoreWidgetState(widget);
+    }
+  });
+});
+
 function handleViewportChange() {
   const currentScale = window.visualViewport?.scale ?? 1;
 
@@ -482,9 +495,7 @@ function handleViewportChange() {
 
   lastViewportScale = currentScale;
 
-  document.querySelectorAll(".widget").forEach((widget) => {
-    restoreWidgetState(widget);
-  });
+  document.querySelectorAll(".widget").forEach(restoreWidgetState);
 }
 
 if (window.visualViewport) {

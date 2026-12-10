@@ -436,7 +436,7 @@ const importButton = document.getElementById("importData");
 // Export
 if (exportButton) {
     exportButton.addEventListener("click", () => {
-        storage.exportData("folio-backup.json");
+        storage.exportData();
     });
 }
 

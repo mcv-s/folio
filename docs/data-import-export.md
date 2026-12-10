@@ -19,14 +19,14 @@ Simply scroll down to the Advanced section in settings, and press the import or 
 
 ## Exporting Data 
 
-To export your data, press the export button (the one with the down arrow) - your device should download a "folio-backup.json" file. This is all of your Folio settings.
+Press the export button (the down arrow) to download a backup named with your local date, such as `folio_backup_11_9_26.json` for November 9, 2026. **Include addon positions and anchors** is on by default. Turn it off to export your settings without the addon layout.
 
 
 ## Importing Data
 
 To import your data, press the import button (the one with the up arrow) - your device should open a file picker and ask you to choose a ".json" file.
 
-When you select a file, Folio will attempt to load the configuration settings in it. This WILL overwrite the settings which you have selected.
+When you select a file, Folio applies the settings it contains. Folio restores an addon's placement when the file contains usable layout data for that addon.
 
 
 
