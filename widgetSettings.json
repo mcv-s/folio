@@ -86,6 +86,7 @@
     {
       "key": "scratch-messages",
       "title": "Scratch Messages",
+      "requiresExtension": true,
       "settings": [
         {
           "key": "enabled",
@@ -179,6 +180,7 @@
     {
       "key": "chatgpt-usage",
       "title": "ChatGPT Usage",
+      "requiresExtension": true,
       "settings": [
         {
           "key": "enabled",
@@ -207,6 +209,7 @@
     {
       "key": "trmnl",
       "title": "TRMNL Mirror",
+      "module": "TRMNL",
       "settings": [
         {
           "key": "enabled",

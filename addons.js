@@ -41,6 +41,10 @@ const GRID_SNAP_KEY = "widgetGridSnap";
 const widgetGridSnapToggle = document.getElementById("widgetGridSnapToggle");
 
 if (widgetGridSnapToggle) {
+    storage.watch(GRID_SNAP_KEY, (enabled) => {
+        widgetGridSnapToggle.checked = enabled === true;
+        localStorage.setItem(GRID_SNAP_KEY, String(enabled === true));
+    });
     storage.get(GRID_SNAP_KEY, (data) => {
         const saved = data[GRID_SNAP_KEY] ?? localStorage.getItem(GRID_SNAP_KEY) === "true";
         widgetGridSnapToggle.checked = saved === true;
@@ -95,6 +99,8 @@ window.matchMedia('(prefers-color-scheme: light)')
 const INTEGRATIONS_KEY = "integrations";
 const WIDGET_SETTINGS_URL = "widgetSettings.json";
 const widgetSettingsContainer = document.getElementById("widgetSettingsContainer");
+const settingControls = [];
+let settingsRenderRevision = 0;
 
 function getIntegrations(cb) {
     storage.get(INTEGRATIONS_KEY, (data) => {
@@ -102,27 +108,24 @@ function getIntegrations(cb) {
     });
 }
 
-function setIntegrations(update) {
-    storage.get(INTEGRATIONS_KEY, (data) => {
-        const current = data[INTEGRATIONS_KEY] || {};
-        const next = { ...current, ...update };
-
-        storage.set({
-            [INTEGRATIONS_KEY]: next
-        });
-    });
-}
-
 function saveWidgetSetting(widgetKey, settingKey, value) {
-    getIntegrations((current) => {
-        const widgetState = { ...(current[widgetKey] || {}) };
-        widgetState[settingKey] = value;
-
-        setIntegrations({
-            [widgetKey]: widgetState
+    const writeSetting = () => new Promise((resolve) => {
+        getIntegrations((current) => {
+            const widgetState = { ...current[widgetKey], [settingKey]: value };
+            storage.set({ [INTEGRATIONS_KEY]: { ...current, [widgetKey]: widgetState } }, resolve);
         });
     });
+    if (navigator.locks) {
+        // Each add-ons page updates one field in the shared settings object.
+        navigator.locks.request("folio-integrations", writeSetting);
+    } else {
+        writeSetting();
+    }
 }
+
+storage.watch(INTEGRATIONS_KEY, (integrations) => {
+    settingControls.forEach((render) => render(integrations || {}));
+});
 
 function loadWidgetSettingsConfig() {
     return fetch(WIDGET_SETTINGS_URL).then(async (res) => {
@@ -131,7 +134,7 @@ function loadWidgetSettingsConfig() {
     });
 }
 
-function createSettingInput(setting, widgetState) {
+function createSettingInput(setting, widgetState, unavailable) {
     const wrapper = document.createElement("div");
     wrapper.className = "row";
 
@@ -193,7 +196,11 @@ function createSettingInput(setting, widgetState) {
 
         const input = document.createElement("input");
         input.type = "checkbox";
+        input.disabled = unavailable;
         input.checked = !!(widgetState[setting.key] ?? setting.default);
+        settingControls.push((integrations) => {
+            input.checked = !!(integrations[setting.widgetKey]?.[setting.key] ?? setting.default);
+        });
 
         input.addEventListener("change", () => {
             saveWidgetSetting(setting.widgetKey, setting.key, input.checked);
@@ -216,7 +223,15 @@ function createSettingInput(setting, widgetState) {
         }
 
         input.placeholder = setting.placeholder || "";
+        input.disabled = unavailable;
         input.value = widgetState[setting.key] ?? setting.default ?? "";
+        const render = (integrations) => {
+            if (document.activeElement !== input) {
+                input.value = integrations[setting.widgetKey]?.[setting.key] ?? setting.default ?? "";
+            }
+        };
+        settingControls.push(render);
+        input.addEventListener("blur", () => getIntegrations(render));
         input.style.width = "100%";
         input.style.padding = "10px";
         input.style.borderRadius = "10px";
@@ -246,9 +261,12 @@ function createSettingInput(setting, widgetState) {
 }
 
 function renderWidgetSettings(searchTerm = "") {
-    loadWidgetSettingsConfig().then((widgets) => {
+    const revision = ++settingsRenderRevision;
+    widgetSettingsConfig.then((widgets) => {
         getIntegrations((integrations) => {
+            if (revision !== settingsRenderRevision) return;
             widgetSettingsContainer.innerHTML = "";
+            settingControls.length = 0;
 
             widgets.forEach((widget) => {
                 // widgetSettingsContainer.appendChild(document.createElement("br"));
@@ -288,9 +306,15 @@ function renderWidgetSettings(searchTerm = "") {
                 section.appendChild(title);
 
                 const widgetState = integrations[widget.key] || {};
+                const unavailable = widget.requiresExtension && !storage.isExtension;
+                if (unavailable) {
+                    section.classList.add("unavailable-setting");
+                    section.title = "Unavailable without the extension installed.";
+                    section.tabIndex = 0;
+                }
 
                 widget.settings.forEach((setting) => {
-                    const row = createSettingInput({ ...setting, widgetKey: widget.key }, widgetState);
+                    const row = createSettingInput({ ...setting, widgetKey: widget.key }, widgetState, unavailable);
                     section.appendChild(row);
                 });
 
@@ -306,6 +330,7 @@ function renderWidgetSettings(searchTerm = "") {
 
 
 
+const widgetSettingsConfig = loadWidgetSettingsConfig();
 renderWidgetSettings();
 
 
@@ -457,7 +482,6 @@ if (importButton) {
             storage.importData(file, (success) => {
                 if (success) {
                     alert("Folio settings imported successfully!");
-                    location.reload();
                 } else {
                     alert("Failed to import Folio settings.");
                 }

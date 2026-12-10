@@ -1,7 +1,6 @@
 (function () {
   const extension = globalThis.chrome;
   const chromeStorage = extension?.runtime?.id && extension.storage?.local;
-  const isPreview = new URLSearchParams(location.search).get("preview") === "1";
   const prefix = "folio_";
   const widgetStateKey = "widgetState";
   const watchers = Object.create(null);
@@ -94,7 +93,7 @@
       changes.push([key, value]);
     });
 
-    if (isPreview && changes.length) {
+    if (changes.length) {
       // The browser's storage event only reaches other tabs on this origin.
       setTimeout(() => {
         changes.forEach(([key, value]) => notify(key, value));
@@ -264,6 +263,7 @@
 
 
   window.folioStorage = {
+    isExtension: Boolean(chromeStorage),
     get,
     set,
     watch,

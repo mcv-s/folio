@@ -6,19 +6,12 @@ const ghost = document.getElementById("ghostText");
 
 const AUTO_SUGGEST_KEY = "autoSuggest";
 
-let selectedAI = localStorage.getItem("selectedAI") || "chatgpt";
-let autoSuggestEnabled = true;
+let autoSuggestEnabled = false;
 
 function updateAutocomplete(enabled) {
-    autoSuggestEnabled = enabled ?? true;
+    autoSuggestEnabled = window.folioStorage?.isExtension && (enabled ?? true);
+    updateCompletion();
 }
-
-storage.get(AUTO_SUGGEST_KEY, (data) => updateAutocomplete(data[AUTO_SUGGEST_KEY]));
-if (new URLSearchParams(location.search).get("preview") === "1") {
-    storage.watch(AUTO_SUGGEST_KEY, updateAutocomplete);
-}
-
-
 
 bar.style.transition = "border-radius 0.18s ease, padding 0.18s ease";
 input.style.transition = "height 0.12s ease";
@@ -76,6 +69,10 @@ input.addEventListener("input", () => {
 
 let currentCompletion = "";
 let suggestionTimer = null;
+let suggestionRevision = 0;
+
+window.folioStorage?.watch(AUTO_SUGGEST_KEY, updateAutocomplete);
+window.folioStorage?.get(AUTO_SUGGEST_KEY, (data) => updateAutocomplete(data[AUTO_SUGGEST_KEY]));
 
 
 async function fetchSuggestions(query) {
@@ -119,8 +116,8 @@ async function getCompletion(query) {
 
 
 async function updateCompletion() {
-
-    const ghost = document.getElementById("ghostText");
+    const revision = ++suggestionRevision;
+    clearTimeout(suggestionTimer);
 
     // Hide old prediction immediately
     currentCompletion = "";
@@ -128,14 +125,14 @@ async function updateCompletion() {
     if (ghost)
         ghost.innerHTML = "";
 
-    if (!autoSuggestEnabled)
+    const query = input.value;
+    if (!autoSuggestEnabled || !query.trim())
         return;
 
-    clearTimeout(suggestionTimer);
-
     suggestionTimer = setTimeout(async () => {
-
-        currentCompletion = await getCompletion(input.value);
+        const completion = await getCompletion(query);
+        if (revision !== suggestionRevision || input.value !== query) return;
+        currentCompletion = completion;
 
         if (ghost && currentCompletion) {
             ghost.innerHTML =
@@ -183,6 +180,8 @@ input.addEventListener("keydown", e => {
 
 
 input.addEventListener("blur", () => {
+    ++suggestionRevision;
+    clearTimeout(suggestionTimer);
     currentCompletion = "";
 
     const ghost = document.getElementById("ghostText");
@@ -400,7 +399,7 @@ function launch() {
 
 
 input.addEventListener("keydown", e => {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (e.key === "Enter" && !e.shiftKey && localStorage.getItem("enterLaunch") !== "false") {
         e.preventDefault();
         launch();
     }

@@ -64,7 +64,7 @@ if (isPreview) document.getElementById("previewPrompt").hidden = false;
     showSearchBar: true,
 
     // AI
-    selectedAI: (isPreview && localStorage.getItem("selectedAI")) || "chatgpt",
+    selectedAI: localStorage.getItem("selectedAI") || "chatgpt",
 
     // History
     showHistory: false,
@@ -262,11 +262,11 @@ if (isPreview) document.getElementById("previewPrompt").hidden = false;
 
       AI_MAP = await response.json();
 
-      if (isPreview) {
-        storage.get("selectedAI", (data) => updatePreviewAI(data.selectedAI));
-        storage.watch("selectedAI", updatePreviewAI);
-      }
       populateAISelector();
+      storage.watch("selectedAI", updateSelectedAI);
+      storage.get("selectedAI", ({ selectedAI }) => {
+        updateSelectedAI(selectedAI ?? localStorage.getItem("selectedAI"));
+      });
 
     } catch (error) {
 
@@ -278,7 +278,7 @@ if (isPreview) document.getElementById("previewPrompt").hidden = false;
     }
   }
 
-  function updatePreviewAI(value) {
+  function updateSelectedAI(value) {
     selectedAI = AI_MAP[value] ? value : "chatgpt";
     localStorage.setItem("selectedAI", selectedAI);
 
@@ -600,9 +600,7 @@ if (isPreview) document.getElementById("previewPrompt").hidden = false;
 
   updateBackground();
   for (const key of Object.keys(backgroundDefaults)) {
-    if (isPreview || key === "bgEnabled") {
-      storage.watch(key, updateBackground);
-    }
+    storage.watch(key, updateBackground);
   }
   storage.watch("starsAnimation", (enabled) => {
     starsAnimationEnabled = enabled !== false;
@@ -614,7 +612,7 @@ if (isPreview) document.getElementById("previewPrompt").hidden = false;
   storage.get(
     ["redirectEnabled", "redirectUrl"],
     (data) => {
-      if (!isPreview && data.redirectEnabled && data.redirectUrl) {
+      if (storage.isExtension && !isPreview && data.redirectEnabled && data.redirectUrl) {
         window.location.href = data.redirectUrl;
       }
     }
@@ -707,7 +705,7 @@ if (isPreview) document.getElementById("previewPrompt").hidden = false;
   function updateHistoryVisibility(showHistory) {
     if (!historyPanel) return;
 
-    const enabled = showHistory === true && !isPreview;
+    const enabled = showHistory === true && storage.isExtension && !isPreview;
     historyPanel.classList.toggle("hidden", !enabled);
     if (enabled && !historyInitialized) {
       historyInitialized = true;

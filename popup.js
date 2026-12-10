@@ -38,38 +38,69 @@ const SEARCH_BAR_KEY = "showSearchBar";
 const REDIRECT_ENABLED_KEY = "redirectEnabled";
 const REDIRECT_URL_KEY = "redirectUrl";
 const SHOW_HISTORY_KEY = "showHistory";
-const GRID_SNAP_KEY = "widgetGridSnap";
 const SITELAUNCHER_KEY = "siteLauncher";
 const AUTO_SUGGEST_KEY = "autoSuggest";
 const CONTEXT_MENU_KEY = "askAiContextMenu";
 
+function observeSetting(key, render) {
+  storage.watch(key, render);
+  storage.get(key, (data) => render(data[key]));
+}
+
+function bindToggle(id, key, defaultValue = false) {
+  const toggle = document.getElementById(id);
+  observeSetting(key, (value) => {
+    toggle.checked = value ?? defaultValue;
+  });
+  toggle.addEventListener("change", () => storage.set({ [key]: toggle.checked }));
+}
+
+function bindTextInput(input, key) {
+  const render = (value) => {
+    if (document.activeElement !== input) input.value = value || "";
+  };
+  observeSetting(key, render);
+  input.addEventListener("input", () => storage.set({ [key]: input.value }));
+  input.addEventListener("blur", () => storage.get(key, (data) => render(data[key])));
+}
+
+function observeLocalPreference(input, key) {
+  const render = (value) => {
+    input.checked = value !== "false";
+  };
+  render(localStorage.getItem(key));
+  window.addEventListener("storage", (event) => {
+    if (event.storageArea === localStorage && (event.key === key || event.key === null)) {
+      render(event.newValue);
+    }
+  });
+  input.addEventListener("change", () => localStorage.setItem(key, String(input.checked)));
+}
+
+// Extension APIs are unavailable when Settings is opened as a web page.
+if (!storage.isExtension) {
+  for (const id of ["siteLauncher", "autoSuggest", "askAiContextMenu", "showHistory", "redirectToggle", "redirectUrl"]) {
+    const input = document.getElementById(id);
+    const row = input.closest(".row") || input.parentElement;
+    input.disabled = true;
+    row.classList.add("unavailable-setting");
+    row.title = "Unavailable without the extension installed.";
+    row.tabIndex = 0;
+  }
+}
 
 
 
 // ===== ENTER TO SUBMIT =====
 const enterToggle = document.getElementById("enterToggle");
-enterToggle.checked = localStorage.getItem(ENTER_KEY) !== "false";
-
-enterToggle.addEventListener("change", e => {
-  localStorage.setItem(ENTER_KEY, e.target.checked);
-});
+observeLocalPreference(enterToggle, ENTER_KEY);
 
 
 
 
 
 // ===== SHOW SEARCH BAR =====
-const searchBarToggle = document.getElementById("searchBarToggle");
-
-storage.get(SEARCH_BAR_KEY, (data) => {
-  searchBarToggle.checked = data[SEARCH_BAR_KEY] ?? true;
-});
-
-searchBarToggle.addEventListener("change", e => {
-  storage.set({
-    [SEARCH_BAR_KEY]: e.target.checked
-  });
-});
+bindToggle("searchBarToggle", SEARCH_BAR_KEY, true);
 
 
 
@@ -111,9 +142,11 @@ const cssBox = document.getElementById("cssBox");
 const customCSSToggle = document.getElementById("customCSSToggle");
 let customCSSSaveTimer;
 
-storage.get(["customCSS", "customCSSEnabled"], ({ customCSS, customCSSEnabled }) => {
-  cssBox.value = customCSS || "";
-  customCSSToggle.checked = customCSSEnabled !== false;
+observeSetting("customCSS", (value) => {
+  if (customCSSSaveTimer === undefined && cssBox.value !== (value || "")) cssBox.value = value || "";
+});
+observeSetting("customCSSEnabled", (enabled) => {
+  customCSSToggle.checked = enabled !== false;
 });
 
 function savePendingCustomCSS() {
@@ -152,19 +185,7 @@ customCSSToggle.addEventListener("change", () => {
 
 
 // ===== 24-HOUR TIME =====
-const _24hourTimeToggle = document.getElementById("_24hourTimeToggle");
-
-// restore state (default = false)
-storage.get("24hourTime", (data) => {
-  _24hourTimeToggle.checked = data["24hourTime"] === true;
-});
-
-// save on change
-_24hourTimeToggle.addEventListener("change", (e) => {
-  storage.set({
-    "24hourTime": e.target.checked
-  });
-});
+bindToggle("_24hourTimeToggle", "24hourTime");
 
 
 
@@ -179,20 +200,7 @@ _24hourTimeToggle.addEventListener("change", (e) => {
 
 
 // ===== SHOW HISTORY =====
-const showHistoryToggle = document.getElementById("showHistory");
-
-
-// restore state (default = false)
-storage.get(SHOW_HISTORY_KEY, (data) => {
-  showHistoryToggle.checked = data[SHOW_HISTORY_KEY] === true;
-});
-
-// save on change
-showHistoryToggle.addEventListener("change", (e) => {
-  storage.set({
-    [SHOW_HISTORY_KEY]: e.target.checked
-  });
-});
+bindToggle("showHistory", SHOW_HISTORY_KEY);
 
 
 
@@ -201,38 +209,15 @@ showHistoryToggle.addEventListener("change", (e) => {
 
 
 // ===== SITE LAUNCHER =====
-const siteLauncherToggle = document.getElementById("siteLauncher");
-
-// restore state (default = true)
-storage.get(SITELAUNCHER_KEY, (data) => {
-  siteLauncherToggle.checked = data[SITELAUNCHER_KEY] ?? true;
-});
-
-// save on change
-siteLauncherToggle.addEventListener("change", (e) => {
-  storage.set({
-    [SITELAUNCHER_KEY]: e.target.checked
-  });
-});
+bindToggle("siteLauncher", SITELAUNCHER_KEY, true);
+bindToggle("askAiContextMenu", CONTEXT_MENU_KEY, true);
 
 
 
 
 
 // ===== AUTOSUGGEST =====
-const autoSuggestToggle = document.getElementById("autoSuggest");
-
-// restore state (default = true)
-storage.get(AUTO_SUGGEST_KEY, (data) => {
-  autoSuggestToggle.checked = data[AUTO_SUGGEST_KEY] ?? true;
-});
-
-// save on change
-autoSuggestToggle.addEventListener("change", (e) => {
-  storage.set({
-    [AUTO_SUGGEST_KEY]: e.target.checked
-  });
-});
+bindToggle("autoSuggest", AUTO_SUGGEST_KEY, true);
 
 
 
@@ -323,53 +308,10 @@ function populateAIProviderSelector() {
   // Restore saved provider
   // ----------------------------------------
 
-  const savedAI =
-    localStorage.getItem(AI_PROVIDER_KEY);
-
-  if (isPreview) {
-    storage.get(AI_PROVIDER_KEY, (data) => {
-      const provider = data[AI_PROVIDER_KEY] ?? savedAI;
-      aiProviderSelect.value = AI_MAP[provider] ? provider : "chatgpt";
-    });
-    return;
-  }
-
-  let selectedAI =
-    savedAI || "chatgpt";
-
-
-  // Make sure the saved provider exists
-  if (!AI_MAP[selectedAI]) {
-
-    selectedAI = "chatgpt";
-
-    if (!AI_MAP[selectedAI]) {
-
-      const firstProvider =
-        Object.keys(AI_MAP)[0];
-
-      if (firstProvider) {
-        selectedAI = firstProvider;
-      }
-
-    }
-
-
-    // Keep BOTH storage systems synchronized
-    localStorage.setItem(
-      AI_PROVIDER_KEY,
-      selectedAI
-    );
-
-    storage.set({
-      [AI_PROVIDER_KEY]: selectedAI
-    });
-
-  }
-
-
-  aiProviderSelect.value = selectedAI;
-
+  observeSetting(AI_PROVIDER_KEY, (value) => {
+    const provider = value ?? localStorage.getItem(AI_PROVIDER_KEY);
+    aiProviderSelect.value = AI_MAP[provider] ? provider : "chatgpt";
+  });
 }
 
 
@@ -459,7 +401,6 @@ const BG_USE_LINK_KEY = "bgUseImageLink";
 const BG_LINK_KEY = "bgImageLink";
 const bgToggle = document.getElementById("bgToggle");
 const starsAnimationToggle = document.getElementById("starsAnimationToggle");
-const bgLinkToggle = document.getElementById("bgLinkToggle");
 const bgLinkInput = document.getElementById("bgLink");
 let starsAnimationEnabled = true;
 
@@ -468,21 +409,12 @@ function updateStarsAnimationToggle() {
   starsAnimationToggle.checked = starsAnimationEnabled && !bgToggle.checked;
 }
 
-// restore state
-storage.get([BG_ENABLED_KEY, STARS_ANIMATION_KEY, BG_USE_LINK_KEY, BG_LINK_KEY], (data) => {
-  bgToggle.checked = data[BG_ENABLED_KEY] === undefined || data[BG_ENABLED_KEY] === true;
-  bgLinkToggle.checked = data[BG_USE_LINK_KEY] === true;
-  bgLinkInput.value = data[BG_LINK_KEY] || "";
-  starsAnimationEnabled = data[STARS_ANIMATION_KEY] !== false;
-  updateStarsAnimationToggle();
-});
-
-storage.watch(BG_ENABLED_KEY, (enabled = true) => {
+observeSetting(BG_ENABLED_KEY, (enabled = true) => {
   bgToggle.checked = enabled === true;
   updateStarsAnimationToggle();
 });
 
-storage.watch(STARS_ANIMATION_KEY, (enabled) => {
+observeSetting(STARS_ANIMATION_KEY, (enabled) => {
   starsAnimationEnabled = enabled !== false;
   updateStarsAnimationToggle();
 });
@@ -500,17 +432,8 @@ starsAnimationToggle.addEventListener("change", (e) => {
   storage.set({ [STARS_ANIMATION_KEY]: starsAnimationEnabled });
 });
 
-bgLinkToggle.addEventListener("change", (e) => {
-  storage.set({
-    [BG_USE_LINK_KEY]: e.target.checked
-  });
-});
-
-bgLinkInput.addEventListener("input", (e) => {
-  storage.set({
-    [BG_LINK_KEY]: e.target.value
-  });
-});
+bindToggle("bgLinkToggle", BG_USE_LINK_KEY);
+bindTextInput(bgLinkInput, BG_LINK_KEY);
 
 
 
@@ -533,7 +456,6 @@ const BG_KEY = "bgImage";
 
 // elements
 const bgUpload = document.getElementById("bgUpload");
-const bgCard = bgUpload.closest(".card");
 
 // create preview element (insert above upload button)
 // wrapper gives us proper cropping behavior
@@ -560,9 +482,7 @@ const uploadBtn = bgUpload.closest(".upload-btn");
 uploadBtn.parentNode.insertBefore(previewWrapper, uploadBtn);
 
 // load saved image
-storage.get(BG_KEY, (data) => {
-  const img = data[BG_KEY];
-
+observeSetting(BG_KEY, (img) => {
   if (img) {
     preview.src = img;
     preview.style.display = "block";
@@ -587,11 +507,6 @@ bgUpload.addEventListener("change", (e) => {
       [BG_KEY]: imgData
     });
 
-    // show preview
-    preview.src = imgData;
-    preview.style.display = "block";
-    previewWrapper.style.display = "block";
-    preview.style.filter = `blur(${blurSlider.value / 100}px)`;
   };
 
   reader.readAsDataURL(file);
@@ -602,9 +517,15 @@ const BLUR_KEY = "bgBlur";
 const blurSlider = document.getElementById("blurSlider");
 
 // restore
-storage.get(BLUR_KEY, (data) => {
-  blurSlider.value = data[BLUR_KEY] || 0;
+observeSetting(BLUR_KEY, (value) => {
+  if (document.activeElement !== blurSlider) blurSlider.value = value ?? 15;
   preview.style.filter = `blur(${blurSlider.value}px)`;
+});
+blurSlider.addEventListener("blur", () => {
+  storage.get(BLUR_KEY, (data) => {
+    blurSlider.value = data[BLUR_KEY] ?? 15;
+    preview.style.filter = `blur(${blurSlider.value}px)`;
+  });
 });
 
 // save
@@ -629,19 +550,7 @@ blurSlider.addEventListener("input", (e) => {
 
 // ===== RANDOM BACKGROUND (CHROME STORAGE) =====
 const RANDOM_KEY = "bgRandom";
-const randomToggle = document.getElementById("toggleRandom");
-
-// restore state (DEFAULT = OFF)
-storage.get(RANDOM_KEY, (data) => {
-  randomToggle.checked = data[RANDOM_KEY] === true;
-});
-
-// save on change
-randomToggle.addEventListener("change", (e) => {
-  storage.set({
-    [RANDOM_KEY]: e.target.checked
-  });
-});
+bindToggle("toggleRandom", RANDOM_KEY);
 
 
 
@@ -654,32 +563,10 @@ randomToggle.addEventListener("change", (e) => {
 
 
 // ===== REDIRECT TOGGLE =====
-const redirectToggle = document.getElementById("redirectToggle");
 const redirectUrlInput = document.getElementById("redirectUrl");
 
-// restore toggle
-storage.get(REDIRECT_ENABLED_KEY, (data) => {
-  redirectToggle.checked = data[REDIRECT_ENABLED_KEY] === true;
-});
-
-// save toggle
-redirectToggle.addEventListener("change", (e) => {
-  storage.set({
-    [REDIRECT_ENABLED_KEY]: e.target.checked
-  });
-});
-
-// restore URL
-storage.get(REDIRECT_URL_KEY, (data) => {
-  redirectUrlInput.value = data[REDIRECT_URL_KEY] || "";
-});
-
-// save URL (on input)
-redirectUrlInput.addEventListener("input", (e) => {
-  storage.set({
-    [REDIRECT_URL_KEY]: e.target.value
-  });
-});
+bindToggle("redirectToggle", REDIRECT_ENABLED_KEY);
+bindTextInput(redirectUrlInput, REDIRECT_URL_KEY);
 
 
 
@@ -1050,10 +937,7 @@ const exportButton = document.getElementById("exportData");
 const importButton = document.getElementById("importData");
 const exportAddonPlacement = document.getElementById("exportAddonPlacement");
 
-exportAddonPlacement.checked = localStorage.getItem("exportAddonPlacement") !== "false";
-exportAddonPlacement.addEventListener("change", () => {
-  localStorage.setItem("exportAddonPlacement", String(exportAddonPlacement.checked));
-});
+observeLocalPreference(exportAddonPlacement, "exportAddonPlacement");
 
 
 // Export
@@ -1080,7 +964,6 @@ if (importButton) {
       storage.importData(file, (success) => {
         if (success) {
           alert("Folio settings imported successfully!");
-          location.reload();
         } else {
           alert("Failed to import Folio settings.");
         }
