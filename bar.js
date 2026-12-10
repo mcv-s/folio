@@ -9,9 +9,14 @@ const AUTO_SUGGEST_KEY = "autoSuggest";
 let selectedAI = localStorage.getItem("selectedAI") || "chatgpt";
 let autoSuggestEnabled = true;
 
-storage.get(AUTO_SUGGEST_KEY, (data) => {
-    autoSuggestEnabled = data[AUTO_SUGGEST_KEY] ?? true;
-});
+function updateAutocomplete(enabled) {
+    autoSuggestEnabled = enabled ?? true;
+}
+
+storage.get(AUTO_SUGGEST_KEY, (data) => updateAutocomplete(data[AUTO_SUGGEST_KEY]));
+if (new URLSearchParams(location.search).get("preview") === "1") {
+    storage.watch(AUTO_SUGGEST_KEY, updateAutocomplete);
+}
 
 
 

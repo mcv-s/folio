@@ -28,6 +28,9 @@
 
 const hasChromeTabs = typeof chrome !== "undefined" && chrome?.tabs?.create;
 const runtimeGetURL = typeof chrome !== "undefined" && chrome?.runtime?.getURL ? chrome.runtime.getURL.bind(chrome.runtime) : (path) => path;
+const pageParams = new URLSearchParams(location.search);
+const isPreview = pageParams.get("preview") === "1";
+const isTab = isPreview || pageParams.has("tab");
 
 // ===== STORAGE KEYS =====
 const ENTER_KEY = "enterLaunch";
@@ -105,15 +108,31 @@ window.matchMedia('(prefers-color-scheme: light)')
 
 // ===== CUSTOM CSS STORAGE =====
 const cssBox = document.getElementById("cssBox");
+const customCSSToggle = document.getElementById("customCSSToggle");
+let customCSSSaveTimer;
 
-storage.get("customCSS", (data) => {
-  cssBox.value = data.customCSS || "";
+storage.get(["customCSS", "customCSSEnabled"], ({ customCSS, customCSSEnabled }) => {
+  cssBox.value = customCSS || "";
+  customCSSToggle.checked = customCSSEnabled !== false;
 });
 
-document.getElementById("saveCss").addEventListener("click", () => {
-  storage.set({
-    customCSS: cssBox.value
-  });
+function savePendingCustomCSS() {
+  if (customCSSSaveTimer === undefined) return;
+  clearTimeout(customCSSSaveTimer);
+  customCSSSaveTimer = undefined;
+  storage.set({ customCSS: cssBox.value });
+}
+
+cssBox.addEventListener("input", () => {
+  clearTimeout(customCSSSaveTimer);
+  customCSSSaveTimer = setTimeout(savePendingCustomCSS, 400);
+});
+cssBox.addEventListener("blur", savePendingCustomCSS);
+window.addEventListener("pagehide", savePendingCustomCSS);
+
+customCSSToggle.addEventListener("change", () => {
+  savePendingCustomCSS();
+  storage.set({ customCSSEnabled: customCSSToggle.checked });
 });
 
 
@@ -134,22 +153,6 @@ document.getElementById("saveCss").addEventListener("click", () => {
 
 // ===== 24-HOUR TIME =====
 const _24hourTimeToggle = document.getElementById("_24hourTimeToggle");
-
-const widgetGridSnapToggle = document.getElementById("widgetGridSnapToggle");
-
-if (widgetGridSnapToggle) {
-  storage.get(GRID_SNAP_KEY, (data) => {
-    const saved = data[GRID_SNAP_KEY] ?? localStorage.getItem(GRID_SNAP_KEY) === "true";
-    widgetGridSnapToggle.checked = saved === true;
-    localStorage.setItem(GRID_SNAP_KEY, String(saved));
-  });
-
-  widgetGridSnapToggle.addEventListener("change", (e) => {
-    const enabled = e.target.checked;
-    localStorage.setItem(GRID_SNAP_KEY, String(enabled));
-    storage.set({ [GRID_SNAP_KEY]: enabled });
-  });
-}
 
 // restore state (default = false)
 storage.get("24hourTime", (data) => {
@@ -259,9 +262,7 @@ async function loadAIProviders() {
 
   try {
 
-    const response = await fetch(
-      chrome.runtime.getURL("aiProviders.json")
-    );
+    const response = await fetch("aiProviders.json");
 
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}`);
@@ -324,6 +325,14 @@ function populateAIProviderSelector() {
 
   const savedAI =
     localStorage.getItem(AI_PROVIDER_KEY);
+
+  if (isPreview) {
+    storage.get(AI_PROVIDER_KEY, (data) => {
+      const provider = data[AI_PROVIDER_KEY] ?? savedAI;
+      aiProviderSelect.value = AI_MAP[provider] ? provider : "chatgpt";
+    });
+    return;
+  }
 
   let selectedAI =
     savedAI || "chatgpt";
@@ -445,24 +454,50 @@ loadAIProviders();
 // Image enabled storage
 
 const BG_ENABLED_KEY = "bgEnabled";
+const STARS_ANIMATION_KEY = "starsAnimation";
 const BG_USE_LINK_KEY = "bgUseImageLink";
 const BG_LINK_KEY = "bgImageLink";
 const bgToggle = document.getElementById("bgToggle");
+const starsAnimationToggle = document.getElementById("starsAnimationToggle");
 const bgLinkToggle = document.getElementById("bgLinkToggle");
 const bgLinkInput = document.getElementById("bgLink");
+let starsAnimationEnabled = true;
+
+function updateStarsAnimationToggle() {
+  starsAnimationToggle.disabled = bgToggle.checked;
+  starsAnimationToggle.checked = starsAnimationEnabled && !bgToggle.checked;
+}
 
 // restore state
-storage.get([BG_ENABLED_KEY, BG_USE_LINK_KEY, BG_LINK_KEY], (data) => {
-  bgToggle.checked = data[BG_ENABLED_KEY] === true;
+storage.get([BG_ENABLED_KEY, STARS_ANIMATION_KEY, BG_USE_LINK_KEY, BG_LINK_KEY], (data) => {
+  bgToggle.checked = data[BG_ENABLED_KEY] === undefined || data[BG_ENABLED_KEY] === true;
   bgLinkToggle.checked = data[BG_USE_LINK_KEY] === true;
   bgLinkInput.value = data[BG_LINK_KEY] || "";
+  starsAnimationEnabled = data[STARS_ANIMATION_KEY] !== false;
+  updateStarsAnimationToggle();
+});
+
+storage.watch(BG_ENABLED_KEY, (enabled = true) => {
+  bgToggle.checked = enabled === true;
+  updateStarsAnimationToggle();
+});
+
+storage.watch(STARS_ANIMATION_KEY, (enabled) => {
+  starsAnimationEnabled = enabled !== false;
+  updateStarsAnimationToggle();
 });
 
 // save state on change
 bgToggle.addEventListener("change", (e) => {
+  updateStarsAnimationToggle();
   storage.set({
     [BG_ENABLED_KEY]: e.target.checked
   });
+});
+
+starsAnimationToggle.addEventListener("change", (e) => {
+  starsAnimationEnabled = e.target.checked;
+  storage.set({ [STARS_ANIMATION_KEY]: starsAnimationEnabled });
 });
 
 bgLinkToggle.addEventListener("change", (e) => {
@@ -665,179 +700,240 @@ redirectUrlInput.addEventListener("input", (e) => {
 
 
 
-// ---------- Integrations -------------
+// // ---------- Integrations -------------
 
-const INTEGRATIONS_KEY = "integrations";
-const WIDGET_SETTINGS_URL = "widgetSettings.json";
-const widgetSettingsContainer = document.getElementById("widgetSettingsContainer");
+// const INTEGRATIONS_KEY = "integrations";
+// const WIDGET_SETTINGS_URL = "widgetSettings.json";
+// const widgetSettingsContainer = document.getElementById("widgetSettingsContainer");
 
-function getIntegrations(cb) {
-  storage.get(INTEGRATIONS_KEY, (data) => {
-    cb(data[INTEGRATIONS_KEY] || {});
-  });
-}
+// function getIntegrations(cb) {
+//   storage.get(INTEGRATIONS_KEY, (data) => {
+//     cb(data[INTEGRATIONS_KEY] || {});
+//   });
+// }
 
-function setIntegrations(update) {
-  storage.get(INTEGRATIONS_KEY, (data) => {
-    const current = data[INTEGRATIONS_KEY] || {};
-    const next = { ...current, ...update };
+// function setIntegrations(update) {
+//   storage.get(INTEGRATIONS_KEY, (data) => {
+//     const current = data[INTEGRATIONS_KEY] || {};
+//     const next = { ...current, ...update };
 
-    storage.set({
-      [INTEGRATIONS_KEY]: next
-    });
-  });
-}
+//     storage.set({
+//       [INTEGRATIONS_KEY]: next
+//     });
+//   });
+// }
 
-function saveWidgetSetting(widgetKey, settingKey, value) {
-  getIntegrations((current) => {
-    const widgetState = { ...(current[widgetKey] || {}) };
-    widgetState[settingKey] = value;
+// function saveWidgetSetting(widgetKey, settingKey, value) {
+//   getIntegrations((current) => {
+//     const widgetState = { ...(current[widgetKey] || {}) };
+//     widgetState[settingKey] = value;
 
-    setIntegrations({
-      [widgetKey]: widgetState
-    });
-  });
-}
+//     setIntegrations({
+//       [widgetKey]: widgetState
+//     });
+//   });
+// }
 
-function loadWidgetSettingsConfig() {
-  return fetch(WIDGET_SETTINGS_URL).then(async (res) => {
-    const settings = await res.json();
-    return settings.widgets || [];
-  });
-}
+// function loadWidgetSettingsConfig() {
+//   return fetch(WIDGET_SETTINGS_URL).then(async (res) => {
+//     const settings = await res.json();
+//     return settings.widgets || [];
+//   });
+// }
 
-function createSettingInput(setting, widgetState) {
-  const wrapper = document.createElement("div");
-  wrapper.className = "row";
+// function createSettingInput(setting, widgetState) {
+//   const wrapper = document.createElement("div");
+//   wrapper.className = "row";
 
-  if (setting.type === "link") {
-    const link = document.createElement("a");
+//   if (setting.type === "link") {
+//     const link = document.createElement("a");
 
-    link.textContent = setting.label;
-    link.href = setting.value;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
+//     link.textContent = setting.label;
+//     link.href = setting.value;
+//     link.target = "_blank";
+//     link.rel = "noopener noreferrer";
 
-    link.style.color = "var(--accent)";
-    link.style.textDecoration = "underline";
-    link.style.cursor = "pointer";
+//     link.style.color = "var(--accent)";
+//     link.style.textDecoration = "underline";
+//     link.style.cursor = "pointer";
 
-    wrapper.appendChild(link);
+//     wrapper.appendChild(link);
 
-    return wrapper;
-  }
+//     return wrapper;
+//   }
 
-  if (setting.type === "h4") {
-    const text = document.createElement("h4");
+//   if (setting.type === "h4") {
+//     const text = document.createElement("h4");
 
-    text.textContent = setting.label;
+//     text.textContent = setting.label;
 
-    text.style.margin = "8px 0";
-    text.style.fontSize = "13px";
-    text.style.fontWeight = "600";
+//     text.style.margin = "8px 0";
+//     text.style.fontSize = "13px";
+//     text.style.fontWeight = "600";
 
-    wrapper.appendChild(text);
+//     wrapper.appendChild(text);
 
-    return wrapper;
-  }
-
-
-  const label = document.createElement("span");
-  label.textContent = setting.label;
-  wrapper.appendChild(label);
-
-  if (setting.type === "toggle") {
-    const control = document.createElement("label");
-    control.className = "switch";
-
-    const input = document.createElement("input");
-    input.type = "checkbox";
-    input.checked = !!(widgetState[setting.key] ?? setting.default);
-
-    input.addEventListener("change", () => {
-      saveWidgetSetting(setting.widgetKey, setting.key, input.checked);
-    });
-
-    const slider = document.createElement("span");
-    slider.className = "slider";
-
-    control.appendChild(input);
-    control.appendChild(slider);
-    wrapper.appendChild(control);
-  } else {
-    const isTextarea = setting.type === "textarea";
-    const input = isTextarea
-      ? document.createElement("textarea")
-      : document.createElement("input");
-
-    if (!isTextarea) {
-      input.type = "text";
-    }
-
-    input.placeholder = setting.placeholder || "";
-    input.value = widgetState[setting.key] ?? setting.default ?? "";
-    input.style.width = "100%";
-    input.style.padding = "10px";
-    input.style.borderRadius = "10px";
-    input.style.border = "none";
-    input.style.outline = "none";
-    input.style.background = "rgba(0,0,0,0.2)";
-    input.style.color = "var(--text)";
-    input.style.fontSize = "12px";
-    input.style.boxSizing = "border-box";
-    input.style.marginTop = "6px";
-
-    if (isTextarea) {
-      input.style.minHeight = "90px";
-      input.style.resize = "vertical";
-    }
-
-    input.addEventListener("input", () => {
-      saveWidgetSetting(setting.widgetKey, setting.key, input.value);
-    });
-
-    wrapper.appendChild(input);
-  }
-
-  return wrapper;
-}
-
-function renderWidgetSettings() {
-  loadWidgetSettingsConfig().then((widgets) => {
-    getIntegrations((integrations) => {
-      widgetSettingsContainer.innerHTML = "";
-
-      widgets.forEach((widget) => {
-        // widgetSettingsContainer.appendChild(document.createElement("br"));
+//     return wrapper;
+//   }
 
 
+//   const label = document.createElement("span");
+//   label.textContent = setting.label;
+//   wrapper.appendChild(label);
 
-        const section = document.createElement("div");
-        section.style.marginTop = "12px";
+//   if (setting.type === "toggle") {
+//     const control = document.createElement("label");
+//     control.className = "switch";
 
-        const title = document.createElement("div");
-        title.className = "title";
-        title.textContent = widget.title;
-        section.appendChild(title);
+//     const input = document.createElement("input");
+//     input.type = "checkbox";
+//     input.checked = !!(widgetState[setting.key] ?? setting.default);
 
-        const widgetState = integrations[widget.key] || {};
+//     input.addEventListener("change", () => {
+//       saveWidgetSetting(setting.widgetKey, setting.key, input.checked);
+//     });
 
-        widget.settings.forEach((setting) => {
-          const row = createSettingInput({ ...setting, widgetKey: widget.key }, widgetState);
-          section.appendChild(row);
-        });
+//     const slider = document.createElement("span");
+//     slider.className = "slider";
+
+//     control.appendChild(input);
+//     control.appendChild(slider);
+//     wrapper.appendChild(control);
+//   } else {
+//     const isTextarea = setting.type === "textarea";
+//     const input = isTextarea
+//       ? document.createElement("textarea")
+//       : document.createElement("input");
+
+//     if (!isTextarea) {
+//       input.type = "text";
+//     }
+
+//     input.placeholder = setting.placeholder || "";
+//     input.value = widgetState[setting.key] ?? setting.default ?? "";
+//     input.style.width = "100%";
+//     input.style.padding = "10px";
+//     input.style.borderRadius = "10px";
+//     input.style.border = "none";
+//     input.style.outline = "none";
+//     input.style.background = "rgba(0,0,0,0.2)";
+//     input.style.color = "var(--text)";
+//     input.style.fontSize = "12px";
+//     input.style.boxSizing = "border-box";
+//     input.style.marginTop = "6px";
+
+//     if (isTextarea) {
+//       input.style.minHeight = "90px";
+//       input.style.resize = "vertical";
+//       input.style.overflow = "auto";
+//       input.style.scrollbarGutter = "stable";
+//     }
+
+//     input.addEventListener("input", () => {
+//       saveWidgetSetting(setting.widgetKey, setting.key, input.value);
+//     });
+
+//     wrapper.appendChild(input);
+//   }
+
+//   return wrapper;
+// }
+
+// function renderWidgetSettings(searchTerm = "") {
+//   loadWidgetSettingsConfig().then((widgets) => {
+//     getIntegrations((integrations) => {
+//       widgetSettingsContainer.innerHTML = "";
+
+//       widgets.forEach((widget) => {
+//         // widgetSettingsContainer.appendChild(document.createElement("br"));
 
 
-        widgetSettingsContainer.appendChild(section);
-        // widgetSettingsContainer.appendChild(document.createElement("br"));
-        widgetSettingsContainer.appendChild(document.createElement("hr"));
 
-      });
-    });
-  });
-}
 
-renderWidgetSettings();
+
+//         const search = searchTerm.trim().toLowerCase();
+
+//         const widgetMatches =
+//           widget.title.toLowerCase().includes(search) ||
+//           widget.key.toLowerCase().includes(search);
+
+//         const settingMatches = widget.settings.some(setting =>
+//           Object.values(setting).some(value =>
+//             String(value).toLowerCase().includes(search)
+//           )
+//         );
+
+//         if (search && !widgetMatches && !settingMatches) {
+//           return;
+//         }
+
+
+
+
+
+
+//         const section = document.createElement("div");
+//         section.style.marginTop = "12px";
+
+//         const title = document.createElement("div");
+//         title.className = "title";
+//         title.textContent = widget.title;
+//         section.appendChild(title);
+
+//         const widgetState = integrations[widget.key] || {};
+
+//         widget.settings.forEach((setting) => {
+//           const row = createSettingInput({ ...setting, widgetKey: widget.key }, widgetState);
+//           section.appendChild(row);
+//         });
+
+
+//         widgetSettingsContainer.appendChild(section);
+//         // widgetSettingsContainer.appendChild(document.createElement("br"));
+//         widgetSettingsContainer.appendChild(document.createElement("hr"));
+
+//       });
+//     });
+//   });
+// }
+
+// renderWidgetSettings();
+
+
+
+
+
+// // ==========================================
+// // WIDGET SEARCH
+// // ==========================================
+
+// const widgetSearch = document.getElementById("widgetSearch");
+
+// if (widgetSearch) {
+//   widgetSearch.addEventListener("input", () => {
+//     renderWidgetSettings(widgetSearch.value);
+//   });
+// }
+
+
+// const widgetGridSnapToggle = document.getElementById("widgetGridSnapToggle");
+
+// if (widgetGridSnapToggle) {
+//   storage.get(GRID_SNAP_KEY, (data) => {
+//     const saved = data[GRID_SNAP_KEY] ?? localStorage.getItem(GRID_SNAP_KEY) === "true";
+//     widgetGridSnapToggle.checked = saved === true;
+//     localStorage.setItem(GRID_SNAP_KEY, String(saved));
+//   });
+
+//   widgetGridSnapToggle.addEventListener("change", (e) => {
+//     const enabled = e.target.checked;
+//     localStorage.setItem(GRID_SNAP_KEY, String(enabled));
+//     storage.set({ [GRID_SNAP_KEY]: enabled });
+//   });
+// }
+
+
+
 
 
 
@@ -855,9 +951,6 @@ renderWidgetSettings();
 
 
 // Opened as a full browser tab?
-const isTab = new URLSearchParams(location.search).has("tab");
-const isPreview = new URLSearchParams(location.search).has("preview");
-
 if (isTab) {
   document.getElementById("openInTab")?.remove();
   document.getElementById("popupBanner")?.remove();
@@ -887,16 +980,33 @@ if (isTab) {
 
 
 
-if (isPreview) {
-  document.getElementById("openActualTabButton")?.addEventListener("click", () => {
-    const url = runtimeGetURL("newtab.html?preview=1");
 
-    document.getElementById("previewBanner")?.remove();
+
+// Make button to open addons page actually work
+
+document.getElementById("openAddonsPageButton")?.addEventListener("click", () => {
+  const url = runtimeGetURL(isPreview ? "addons.html?tab=1&preview=1" : "addons.html?tab=1");
+
+  if (hasChromeTabs) {
+    chrome.tabs.create({ url });
+  } else {
     window.open(url, "_blank");
+  }
 
-  });
-} else {
-  document.getElementById("previewBanner")?.remove();
+  if (!isPreview) window.close();
+});
+
+
+
+
+
+
+
+
+
+if (isPreview) {
+  document.getElementById("previewBanner").hidden = false;
+  document.getElementById("previewIcons").media = "all";
 }
 
 
@@ -938,12 +1048,18 @@ if (isPreview) {
 
 const exportButton = document.getElementById("exportData");
 const importButton = document.getElementById("importData");
+const exportAddonPlacement = document.getElementById("exportAddonPlacement");
+
+exportAddonPlacement.checked = localStorage.getItem("exportAddonPlacement") !== "false";
+exportAddonPlacement.addEventListener("change", () => {
+  localStorage.setItem("exportAddonPlacement", String(exportAddonPlacement.checked));
+});
 
 
 // Export
 if (exportButton) {
   exportButton.addEventListener("click", () => {
-    storage.exportData("folio-backup.json");
+    storage.exportData(undefined, { includeAddonPlacement: exportAddonPlacement.checked });
   });
 }
 
@@ -974,11 +1090,6 @@ if (importButton) {
     input.click();
   });
 }
-
-
-
-
-
 
 
 

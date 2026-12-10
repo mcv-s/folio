@@ -38,9 +38,97 @@
         },
         {
           "key": "none",
-          "label": "Get my iCal link",
+          "label": "Get your iCal link",
           "type": "link",
           "value": "https://app.todoist.com/app/settings/integrations/installed",
+          "default": false
+        }
+      ]
+    },
+    {
+      "key": "github-notifs",
+      "title": "Github Notifications",
+      "settings": [
+        {
+          "key": "enabled",
+          "label": "Enable github notifications widget",
+          "type": "toggle",
+          "default": false
+        },
+        {
+          "key": "apiKey",
+          "label": "",
+          "type": "text",
+          "placeholder": "Your Github API Key",
+          "default": ""
+        },
+        {
+          "key": "displayArray",
+          "label": "Display an array of notifications instead of a number",
+          "type": "toggle",
+          "default": false
+        },
+        {
+          "key": "hideIfZero",
+          "label": "Hide the widget if the user has no messages.",
+          "type": "toggle",
+          "default": false
+        },
+        {
+          "key": "none",
+          "label": "Personal Access Tokens > Generate New Token (Classic)",
+          "type": "link",
+          "value": "https://github.com/settings/tokens",
+          "default": ""
+        }
+      ]
+    },
+    {
+      "key": "scratch-messages",
+      "title": "Scratch Messages",
+      "settings": [
+        {
+          "key": "enabled",
+          "label": "Enable scratch messages widget",
+          "type": "toggle",
+          "default": false
+        },
+        {
+          "key": "username",
+          "label": "",
+          "type": "text",
+          "placeholder": "Your Scratch username",
+          "default": ""
+        },
+        {
+          "key": "minimumCount",
+          "label": "Message number needs to be at least this number to show the widget",
+          "type": "number",
+          "default": 1
+        }
+      ]
+    },
+    {
+      "key": "crypto-counter",
+      "title": "Crypto Counter",
+      "settings": [
+        {
+          "key": "enabled",
+          "label": "Enable cryptocurrency value counters",
+          "type": "toggle",
+          "default": false
+        },
+        {
+          "key": "trackedCryptos",
+          "label": "",
+          "type": "textarea",
+          "placeholder": "Cryptocurrencies to track (one per line)",
+          "default": "bitcoin"
+        },
+        {
+          "key": "listDisplay",
+          "label": "Display the values in a list?",
+          "type": "toggle",
           "default": false
         }
       ]
@@ -89,6 +177,22 @@
       ]
     },
     {
+      "key": "chatgpt-usage",
+      "title": "ChatGPT Usage",
+      "settings": [
+        {
+          "key": "enabled",
+          "label": "Enable a widget showing your ChatGPT usage",
+          "type": "toggle",
+          "default": false
+        },
+        {
+          "label": "Scrapes usage info from network requests when you visit the site. Only usage and reset dates are stored, locally on your device. Not ideal, but the only way to get this info without an official API.",
+          "type": "info"
+        }
+      ]
+    },
+    {
       "key": "sticky-note",
       "title": "Sticky Note",
       "settings": [
@@ -106,7 +210,7 @@
       "settings": [
         {
           "key": "enabled",
-          "label": "Enable TRMNL mirror widget",
+          "label": "Enable a widget to show your TRMNL",
           "type": "toggle",
           "default": false
         },
@@ -119,7 +223,7 @@
         },
         {
           "key": "none",
-          "label": "Your Device > Developer Perks",
+          "label": "Devices > Click your device > Developer Perks",
           "type": "link",
           "value": "https://trmnl.com/devices/",
           "default": ""
@@ -148,6 +252,37 @@
           "label": "This markdown supports full html + <style> tags: lots of cool functionality!",
           "type": "h4",
           "default": ""
+        }
+      ]
+    },
+    {
+      "key": "rss-feed-1",
+      "title": "Custom RSS Feed",
+      "settings": [
+        {
+          "key": "enabled",
+          "label": "Enable an RSS feed widget",
+          "type": "toggle",
+          "default": false
+        },
+        {
+          "key": "rssFeed",
+          "label": "",
+          "type": "textarea",
+          "placeholder": "RSS Feeds Here (one per line)",
+          "default": ""
+        }
+      ]
+    },
+    {
+      "key": "tab-parking",
+      "title": "Tab Parking",
+      "settings": [
+        {
+          "key": "enabled",
+          "label": "Enable a widget for sites to be saved for later",
+          "type": "toggle",
+          "default": false
         }
       ]
     }

@@ -9,11 +9,26 @@
   <link id="favicon" rel="icon" href="light.png">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="bar.css">
+
+  <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css" />
+
 </head>
 
 <body>
 
-  <canvas id="c"></canvas>
+  <canvas id="c" hidden></canvas>
+
+  <aside id="previewPrompt" class="preview-prompt" aria-labelledby="previewPromptTitle" hidden>
+    <i class="ph ph-sliders-horizontal preview-prompt-icon" aria-hidden="true"></i>
+    <div>
+      <strong id="previewPromptTitle">Folio preview</strong>
+      <p>Open settings to customize this page.</p>
+      <a href="popup.html?tab=1&amp;preview=1" target="_blank" rel="noopener">
+        <i class="ph ph-gear" aria-hidden="true"></i>
+        Open settings
+      </a>
+    </div>
+  </aside>
 
   <!-- Elements because I know how nice extra elements are :D  -->
   <div id="custom-css-1"></div>
@@ -32,26 +47,26 @@
     <div class="stack">
 
       <!-- SEARCH BAR -->
-      <div id="searchBar"></div>
+      <div id="searchBar" inert></div>
 
-<!-- AI SELECTOR BUBBLE -->
-<div class="ai-bubble" id="aiBubble">
+      <!-- AI SELECTOR BUBBLE -->
+      <div class="ai-bubble" id="aiBubble" hidden>
 
-  <div class="ai-selected" id="aiSelected">
-    ChatGPT
-    <span class="chev">▾</span>
-  </div>
+        <div class="ai-selected" id="aiSelected">
+          ChatGPT
+          <span class="chev">▾</span>
+        </div>
 
-  <div class="ai-menu" id="aiMenu">
-    <!-- AI options generated dynamically -->
-  </div>
+        <div class="ai-menu" id="aiMenu">
+          <!-- AI options generated dynamically -->
+        </div>
 
-</div>
+      </div>
 
     </div>
 
     <!-- HISTORY PANEL -->
-    <div id="historyPanel" class="history-panel">
+    <div id="historyPanel" class="history-panel hidden">
 
       <div class="history-title">Recently Visited</div>
 
