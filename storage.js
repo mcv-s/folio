@@ -92,7 +92,7 @@
 
 
 
-  const watchers = {};
+  const watchers = Object.create(null);
 
   function watch(key, callback) {
 
@@ -103,9 +103,9 @@
     watchers[key].push(callback);
 
 
-    // Chrome extension mode
-    if (chromeStorage && !watch.watchRegistered) {
+    if (watch.watchRegistered) return;
 
+    if (chromeStorage) {
       chrome.storage.onChanged.addListener((changes, area) => {
 
         if (area !== "local")
@@ -128,8 +128,21 @@
 
       });
 
-      watch.watchRegistered = true;
+    } else {
+      window.addEventListener("storage", (event) => {
+        if (event.storageArea !== localStorage) return;
+        if (event.key === null) {
+          Object.values(watchers).forEach((callbacks) => {
+            callbacks.forEach((fn) => fn(undefined));
+          });
+        } else if (event.key.startsWith(prefix)) {
+          const key = event.key.slice(prefix.length);
+          watchers[key]?.forEach((fn) => fn(parseValue(event.newValue)));
+        }
+      });
     }
+
+    watch.watchRegistered = true;
   }
 
 

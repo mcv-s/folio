@@ -9,12 +9,11 @@ const storage = window.folioStorage || {
   },
   set(items, callback) {
     if (typeof callback === "function") setTimeout(() => callback(items), 0);
-  }
+  },
+  watch() {}
 };
 
-const runtimeSendMessage = typeof chrome !== "undefined" && chrome?.runtime?.sendMessage ? chrome.runtime.sendMessage.bind(chrome.runtime) : null;
-
-console.log("chrome.history:", !!chrome?.history);
+const runtime = globalThis.chrome?.runtime;
 
 // ------------------------------------------------------------------------------------------
 
@@ -44,46 +43,8 @@ const isPreview = new URLSearchParams(location.search).has("preview");
 
 
 
-async function loadSearchBar() {
-  const container = document.getElementById("searchBar");
-
-  const response = await fetch("bar.html");
-  container.innerHTML = await response.text();
-
-  const script = document.createElement("script");
-  script.src = "bar.js";
-  document.body.appendChild(script);
-}
-
-
-(async () => {
-
-  await loadSearchBar();
-  // -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-  // Everything below this line happens after the bar is loaded.
-
-
-
-
-
-  // Global storage
-
-  const runtimeSendMessage = typeof chrome !== "undefined" && chrome?.runtime?.sendMessage
-    ? chrome.runtime.sendMessage.bind(chrome.runtime)
-    : null;
-
-
-
-
-
-
-
-
-
-
-
-
-
+// newtab.html loads this script after the page elements have been parsed.
+(() => {
   /* =========================
      FOLIO DEFAULT CONFIG
      ========================= */
@@ -113,7 +74,7 @@ async function loadSearchBar() {
 
   /* Apply defaults only when missing */
   function applyFolioDefaults() {
-    storage.get(null, (data) => {
+    storage.get(Object.keys(FOLIO_DEFAULTS), (data) => {
       const missing = {};
 
       for (const key in FOLIO_DEFAULTS) {
@@ -125,9 +86,7 @@ async function loadSearchBar() {
       if (Object.keys(missing).length > 0) {
         console.log("Folio: Applying default settings", missing);
 
-        storage.set(missing, () => {
-          location.reload();
-        });
+        storage.set(missing);
       }
     });
   }
@@ -160,7 +119,7 @@ async function loadSearchBar() {
 
   /* ===== CANVAS STARFIELD ===== */
   const canvas = document.getElementById("c");
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas?.getContext("2d");
 
   let w, h;
   const STAR_COUNT = 500;
@@ -178,8 +137,6 @@ async function loadSearchBar() {
 
     initStars();
   }
-  window.addEventListener("resize", resize);
-  resize();
 
   function initStars() {
     stars = [];
@@ -235,7 +192,11 @@ async function loadSearchBar() {
   }
 
 
-  draw();
+  if (ctx) {
+    window.addEventListener("resize", resize);
+    resize();
+    draw();
+  }
 
 
 
@@ -278,17 +239,13 @@ async function loadSearchBar() {
   async function loadAIProviders() {
     try {
 
-      const response = await fetch(
-        chrome.runtime.getURL("aiProviders.json")
-      );
+      const response = await fetch("aiProviders.json");
 
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
 
       AI_MAP = await response.json();
-
-      console.log("Folio: Loaded AI providers:", AI_MAP);
 
       populateAISelector();
 
@@ -534,11 +491,13 @@ async function loadSearchBar() {
     const url = `https://picsum.photos/1920/1080?random=${Date.now()}`;
 
     const res = await fetch(url, { cache: "no-store" });
-    const blob = await res.blob();
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
-    return await new Promise((resolve) => {
+    const blob = await res.blob();
+    return new Promise((resolve, reject) => {
       const reader = new FileReader();
-      reader.onloadend = () => resolve(reader.result);
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
       reader.readAsDataURL(blob);
     });
   }
@@ -552,7 +511,15 @@ async function loadSearchBar() {
 
   /* ---------- MAIN ---------- */
   storage.get(
-    ["bgImage", "bgEnabled", "bgBlur", RANDOM_KEY, RANDOM_ACTIVE_KEY, BG_USE_LINK_KEY, BG_LINK_KEY],
+    {
+      bgImage: FOLIO_DEFAULTS.bgImage,
+      bgEnabled: FOLIO_DEFAULTS.bgEnabled,
+      bgBlur: FOLIO_DEFAULTS.bgBlur,
+      [RANDOM_KEY]: null,
+      [RANDOM_ACTIVE_KEY]: FOLIO_DEFAULTS.bgRandom,
+      [BG_USE_LINK_KEY]: FOLIO_DEFAULTS.bgUseImageLink,
+      [BG_LINK_KEY]: FOLIO_DEFAULTS.bgImageLink
+    },
     async (data) => {
 
       const enabled = data.bgEnabled === true;
@@ -591,8 +558,14 @@ async function loadSearchBar() {
 
       // If no cache exists, fetch immediately
       if (!cached) {
-        cached = await fetchRandomImageAsDataURL();
-        storage.set({ [RANDOM_KEY]: cached });
+        try {
+          cached = await fetchRandomImageAsDataURL();
+          storage.set({ [RANDOM_KEY]: cached });
+        } catch (error) {
+          console.warn("Folio: Failed to load random background:", error);
+          applyImage(layer, data.bgImage || "", blur);
+          return;
+        }
       }
 
       applyImage(layer, cached, blur);
@@ -622,134 +595,89 @@ async function loadSearchBar() {
 
 
 
-  /* Custom CSS Applier (LAST-WINS VERSION) */
-
-  function applyCustomCSS() {
-    console.log("CSS CHECK: running");
-
-    storage.get(null, (data) => {
-      const css = data.customCSS;
-
-      if (!css) {
-        console.log("CSS CHECK: no css found");
-        return;
-      }
-
-      console.log("CSS CHECK: applying css");
-
-      let styleTag = document.getElementById("custom-css");
-
-      if (!styleTag) {
-        styleTag = document.createElement("style");
-        styleTag.id = "custom-css";
-      }
-
-      // always update content
-      styleTag.textContent = css;
-
-      // 🔥 FORCE IT TO BE LAST IN HEAD
-      document.head.appendChild(styleTag);
-    });
-  }
-
-  /* run AFTER full page load */
-  window.addEventListener("load", () => {
-    applyCustomCSS();
-
-    // 🔥 catch late overrides from other scripts/extensions
-    setTimeout(applyCustomCSS, 100);
-    setTimeout(applyCustomCSS, 300);
+  // Keep custom CSS after styles added by widgets after startup.
+  let customStyle;
+  const headObserver = new MutationObserver(() => {
+    if (customStyle.nextElementSibling) document.head.appendChild(customStyle);
   });
 
+  function applyCustomCSS(css) {
+    if (!css) {
+      headObserver.disconnect();
+      customStyle?.remove();
+      customStyle = undefined;
+      return;
+    }
 
+    if (!customStyle) {
+      customStyle = document.createElement("style");
+      customStyle.id = "custom-css";
+      document.head.appendChild(customStyle);
+      headObserver.observe(document.head, { childList: true });
+    }
 
+    customStyle.textContent = css;
+  }
 
+  storage.get("customCSS", ({ customCSS }) => applyCustomCSS(customCSS));
+  storage.watch("customCSS", applyCustomCSS);
 
-
-
-  /* Hide search bar if user wants */
+  // Only the search bar waits for the search bar fragment and script.
+  const searchBar = document.getElementById("searchBar");
+  let searchBarEnabled = true;
 
   function updateSearchBarVisibility(enabled) {
-
-    const searchBar = document.querySelector(".search-bar");
-    const aiSelectorItem = document.querySelector(".ai-bubble");
-
-    if (!searchBar || !aiSelectorItem)
-      return;
-
-
-    searchBar.style.display = enabled ? "" : "none";
-    aiSelectorItem.style.display = enabled ? "" : "none";
+    searchBarEnabled = enabled ?? true;
+    if (aiBubble) aiBubble.hidden = !searchBarEnabled;
+    if (searchBar && !searchBar.inert) searchBar.hidden = !searchBarEnabled;
   }
 
+  const searchBarSettings = new Promise((resolve) => {
+    storage.get(SEARCH_BAR_KEY, (data) => {
+      updateSearchBarVisibility(data[SEARCH_BAR_KEY]);
+      resolve();
+    });
+  });
+  storage.watch(SEARCH_BAR_KEY, updateSearchBarVisibility);
 
-  // initial load
-  storage.get(SEARCH_BAR_KEY, (data) => {
-    updateSearchBarVisibility(data[SEARCH_BAR_KEY] ?? true);
+  async function initializeSearchBar() {
+    if (!searchBar) throw new Error("Search bar container is missing");
+
+    const response = await fetch("bar.html");
+    if (!response.ok) throw new Error(`bar.html: HTTP ${response.status}`);
+    searchBar.innerHTML = await response.text();
+
+    await new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "bar.js";
+      script.addEventListener("load", resolve, { once: true });
+      script.addEventListener("error", () => reject(new Error("Could not load bar.js")), { once: true });
+      document.body.appendChild(script);
+    });
+
+    await searchBarSettings;
+    searchBar.hidden = !searchBarEnabled;
+    searchBar.inert = false;
+  }
+
+  initializeSearchBar().catch((error) => {
+    searchBar?.replaceChildren();
+    console.error("Folio: Failed to initialize the search bar:", error);
   });
 
+  const historyPanel = document.getElementById("historyPanel");
+  let historyInitialized = false;
 
-  // live updates
-  storage.watch(SEARCH_BAR_KEY, (value) => {
-    updateSearchBarVisibility(value ?? true);
-  });
-
-
-  /* ---------------------------------------------------------------------------------- */
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-  // ===== HISTORY PANEL VISIBILITY =====
-  function updateHistoryVisibility() {
-    const historyPanel = document.getElementById("historyPanel");
-
+  function updateHistoryVisibility(showHistory) {
     if (!historyPanel) return;
 
-    storage.get("showHistory", (data) => {
-      const enabled = data.showHistory === true;
-
-      historyPanel.classList.toggle("hidden", !enabled || isPreview);
-    });
+    const enabled = showHistory === true && !isPreview;
+    historyPanel.classList.toggle("hidden", !enabled);
+    if (enabled && !historyInitialized) {
+      historyInitialized = true;
+      loadHistory();
+    }
   }
-
-  // run on load
-  window.addEventListener("load", updateHistoryVisibility);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
   function getDomain(url) {
     try {
@@ -763,12 +691,18 @@ async function loadSearchBar() {
     const el = document.getElementById("historyList");
     if (!el) return;
 
-    if ((!runtimeSendMessage) || isPreview) {
+    if (!runtime?.sendMessage) {
       el.innerHTML = `<div class="history-item"><div class="history-icon"></div><div class="history-text">History is unavailable in browser mode</div></div>`;
       return;
     }
 
-    runtimeSendMessage({ action: "getHistory" }, (results = []) => {
+    runtime.sendMessage({ action: "getHistory" }, (results = []) => {
+      if (runtime.lastError) {
+        console.warn("Folio: Failed to retrieve history:", runtime.lastError.message);
+        el.innerHTML = `<div class="history-item"><div class="history-icon"></div><div class="history-text">History is unavailable</div></div>`;
+        return;
+      }
+
       el.innerHTML = "";
 
       if (results.length === 0) {
@@ -778,7 +712,6 @@ async function loadSearchBar() {
 
       results.forEach(item => {
         const domain = getDomain(item.url);
-        const iconUrl = `https://www.google.com/s2/favicons?sz=32&domain=${domain}`;
 
         const div = document.createElement("div");
         div.className = "history-item";
@@ -792,7 +725,8 @@ async function loadSearchBar() {
     });
   }
 
-  window.addEventListener("load", () => setTimeout(loadHistory, 300));
+  storage.get("showHistory", ({ showHistory }) => updateHistoryVisibility(showHistory));
+  storage.watch("showHistory", updateHistoryVisibility);
 
 
 
@@ -853,10 +787,4 @@ async function loadSearchBar() {
     }
 
   };
-
-
-
-
-  loadAIProviders()
-
-})(); // Everything above this line happens after the bar is loaded.
+})();
