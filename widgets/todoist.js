@@ -83,7 +83,7 @@ function parseICS(text) {
 }
 
 
-export async function init(todoist) {
+export async function init(todoist, { preview = false } = {}) {
 
   if (!todoist || !todoist.icsUrl)
     return;
@@ -232,6 +232,7 @@ export async function init(todoist) {
 
 
   await refresh();
+  if (preview) return;
   setInterval(refresh, refreshInterval);
 
   window.addEventListener("blur", () => {

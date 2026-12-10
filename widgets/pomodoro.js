@@ -7,7 +7,7 @@ const BREAK_TIME = 5 * 60;
 const POMODORO_KEY = "pomodoroState";
 
 
-export async function init(pomodoro) {
+export async function init(pomodoro, { preview = false } = {}) {
 
   const box = createWidget(
     "pomodoro-widget",
@@ -15,55 +15,29 @@ export async function init(pomodoro) {
   );
 
 
-  let time = WORK_TIME;
-  let running = false;
-  let mode = "Work";
+  let time;
+  let running;
+  let mode;
   let interval = null;
 
 
 
-  // Load saved state
-  const saved = JSON.parse(
-    localStorage.getItem(POMODORO_KEY) || "null"
-  );
-
-
-  if (saved) {
-
-    time = saved.time ?? WORK_TIME;
-    mode = saved.mode ?? "Work";
-    running = saved.running ?? false;
-
+  function readSavedState() {
+    const saved = JSON.parse(localStorage.getItem(POMODORO_KEY) || "null");
+    time = saved?.time ?? WORK_TIME;
+    mode = saved?.mode ?? "Work";
+    running = saved?.running ?? false;
 
     if (running && saved.lastUpdate) {
-
-      const elapsed = Math.floor(
-        (Date.now() - saved.lastUpdate) / 1000
-      );
-
-
-      time -= elapsed;
-
-
+      time -= Math.floor((Date.now() - saved.lastUpdate) / 1000);
       if (time <= 0) {
-
-        mode =
-          mode === "Work"
-            ? "Break"
-            : "Work";
-
-
-        time =
-          mode === "Work"
-            ? WORK_TIME
-            : BREAK_TIME;
-
+        mode = mode === "Work" ? "Break" : "Work";
+        time = mode === "Work" ? WORK_TIME : BREAK_TIME;
       }
-
     }
-
   }
 
+  readSavedState();
 
 
   function saveState() {
@@ -238,6 +212,8 @@ export async function init(pomodoro) {
 
 
 
+    if (preview) return;
+
     content.querySelector("#pomStart").onclick = () => {
 
       running = !running;
@@ -287,6 +263,15 @@ export async function init(pomodoro) {
 
 
     render();
+
+    if (preview) {
+      window.addEventListener("storage", (event) => {
+        if (event.storageArea !== localStorage || event.key !== POMODORO_KEY) return;
+        readSavedState();
+        render();
+      });
+      return;
+    }
 
     saveState();
 

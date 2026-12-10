@@ -1,5 +1,7 @@
 
 
+importScripts("storage.js", "randomBackground.js");
+
 // Loading Storage System
 const storage = {
   get(keys, callback) {
@@ -202,6 +204,13 @@ chrome.contextMenus.onClicked.addListener((info) => {
 
 // Get recent history
 chrome.runtime.onMessage.addListener((req, sender, sendResponse) => {
+
+  if (req.action === folioRandomBackground.requestAction) {
+    folioRandomBackground.refresh(req.options)
+      .then((ok) => sendResponse({ ok }))
+      .catch((error) => sendResponse({ ok: false, error: error.message }));
+    return true;
+  }
 
   if (req.action === "getHistory") {
     chrome.history.search(

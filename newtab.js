@@ -25,8 +25,11 @@ const SEARCH_BAR_KEY = "showSearchBar";
 
 
 // Is it a preview?
-const isPreview = new URLSearchParams(location.search).get("preview") === "1";
+const pageParams = new URLSearchParams(location.search);
+const isPreview = pageParams.get("preview") === "1";
+const isSettingsPreview = pageParams.get("settingsPreview") === "1";
 if (isPreview) document.getElementById("previewPrompt").hidden = false;
+if (isSettingsPreview) document.body.inert = true;
 
 
 
@@ -58,6 +61,8 @@ if (isPreview) document.getElementById("previewPrompt").hidden = false;
     bgBlur: 15,
     bgBrightness: 50,
     bgRandom: false,
+    bgRandomOnceADay: false,
+    bgRandomOnPageRefresh: true,
     bgUseImageLink: false,
     bgImageLink: "",
 
@@ -94,7 +99,7 @@ if (isPreview) document.getElementById("previewPrompt").hidden = false;
     });
   }
 
-  applyFolioDefaults();
+  if (!isSettingsPreview) applyFolioDefaults();
 
 
 
@@ -193,7 +198,7 @@ if (isPreview) document.getElementById("previewPrompt").hidden = false;
       ctx.fill();
     }
 
-    starsFrame = requestAnimationFrame(draw);
+    if (!isSettingsPreview) starsFrame = requestAnimationFrame(draw);
   }
 
 
@@ -202,6 +207,14 @@ if (isPreview) document.getElementById("previewPrompt").hidden = false;
 
     const visible = starsAnimationEnabled && !backgroundEnabled;
     canvas.hidden = !visible;
+
+    if (isSettingsPreview) {
+      if (visible) {
+        if (!stars.length || w !== window.innerWidth || h !== window.innerHeight) resize();
+        draw();
+      }
+      return;
+    }
 
     if (visible && starsFrame === null) {
       window.addEventListener("resize", resize);
@@ -212,6 +225,11 @@ if (isPreview) document.getElementById("previewPrompt").hidden = false;
       starsFrame = null;
       window.removeEventListener("resize", resize);
     }
+  }
+
+  if (isSettingsPreview) {
+    window.addEventListener("resize", updateStarsAnimation);
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", updateStarsAnimation);
   }
 
 
@@ -491,8 +509,9 @@ if (isPreview) document.getElementById("previewPrompt").hidden = false;
      CUSTOM BACKGROUND SYSTEM
      ========================= */
 
-  const RANDOM_KEY = "bgRandomCache";
-  const RANDOM_ACTIVE_KEY = "bgRandom";
+  const randomBackground = window.folioRandomBackground;
+  const { cacheKey, displayedKey, dailyKey, enabledKey, rotateKey } = randomBackground;
+  const lastRandomImageKey = "folio_lastRandomImage";
   const BG_USE_LINK_KEY = "bgUseImageLink";
   const BG_LINK_KEY = "bgImageLink";
 
@@ -516,22 +535,6 @@ if (isPreview) document.getElementById("previewPrompt").hidden = false;
     return layer;
   }
 
-  /* ---------- helper: fetch random image ---------- */
-  async function fetchRandomImageAsDataURL() {
-    const url = `https://picsum.photos/1920/1080?random=${Date.now()}`;
-
-    const res = await fetch(url, { cache: "no-store" });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-
-    const blob = await res.blob();
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result);
-      reader.onerror = () => reject(reader.error);
-      reader.readAsDataURL(blob);
-    });
-  }
-
   /* ---------- apply image ---------- */
   function applyImage(layer, img, blur) {
     layer.style.backgroundImage = `url(${img})`;
@@ -543,24 +546,46 @@ if (isPreview) document.getElementById("previewPrompt").hidden = false;
     bgImage: FOLIO_DEFAULTS.bgImage,
     bgEnabled: FOLIO_DEFAULTS.bgEnabled,
     bgBlur: FOLIO_DEFAULTS.bgBlur,
-    [RANDOM_ACTIVE_KEY]: FOLIO_DEFAULTS.bgRandom,
+    [enabledKey]: FOLIO_DEFAULTS.bgRandom,
+    [dailyKey]: FOLIO_DEFAULTS.bgRandomOnceADay,
+    [rotateKey]: FOLIO_DEFAULTS.bgRandomOnPageRefresh,
     [BG_USE_LINK_KEY]: FOLIO_DEFAULTS.bgUseImageLink,
     [BG_LINK_KEY]: FOLIO_DEFAULTS.bgImageLink
   };
   let backgroundRevision = 0;
+  let randomMode;
+  let shownRandomImage;
+  let waitingForRandomImage = false;
+  let midnightTimer;
 
-  function updateBackground() {
+  function requestRandomBackground(cache) {
+    randomBackground.refresh({ previousId: cache?.id ?? null })
+      .catch((error) => console.warn("Folio: Failed to load random background:", error));
+  }
+
+  function updateBackground(checkDaily = false) {
     const revision = ++backgroundRevision;
     storage.get({
       ...backgroundDefaults,
       starsAnimation: FOLIO_DEFAULTS.starsAnimation,
-      [RANDOM_KEY]: null
-    }, async (data) => {
+      [cacheKey]: null,
+      [displayedKey]: null
+    }, (data) => {
       if (revision !== backgroundRevision) return;
 
       backgroundEnabled = data.bgEnabled === true;
       starsAnimationEnabled = data.starsAnimation !== false;
       updateStarsAnimation();
+
+      const previousMode = randomMode;
+      const randomEnabled = backgroundEnabled && data[enabledKey] === true;
+      randomMode = null;
+      if (randomEnabled) {
+        if (data[dailyKey] === true) randomMode = "daily";
+        else randomMode = data[rotateKey] === false ? "manual" : "visit";
+      }
+      clearTimeout(midnightTimer);
+      if (!randomMode) shownRandomImage = undefined;
 
       let layer = document.getElementById("bg-layer");
       if (!backgroundEnabled) {
@@ -570,39 +595,71 @@ if (isPreview) document.getElementById("previewPrompt").hidden = false;
       if (!layer) layer = createLayer();
 
       const blur = data.bgBlur || 0;
-      if (data[RANDOM_ACTIVE_KEY] !== true) {
+      if (!randomEnabled) {
         const link = data[BG_USE_LINK_KEY] === true && data[BG_LINK_KEY];
         applyImage(layer, link || data.bgImage || "", blur);
-      } else {
-        let cached = data[RANDOM_KEY];
-        if (!cached) {
-          try {
-            cached = await fetchRandomImageAsDataURL();
-            if (revision !== backgroundRevision) return;
-            storage.set({ [RANDOM_KEY]: cached });
-          } catch (error) {
-            console.warn("Folio: Failed to load random background:", error);
-            if (revision === backgroundRevision) applyImage(layer, data.bgImage || "", blur);
-            return;
-          }
+        return;
+      }
+
+      const cache = data[cacheKey];
+      const displayed = data[displayedKey];
+      const showDisplayed = randomMode === "manual" || (isSettingsPreview && randomMode === "visit");
+      const selected = showDisplayed && cache?.kind === "preload" ? displayed ?? cache : cache;
+      const cachedImage = typeof selected === "string" ? selected : selected?.image;
+      const imageId = cachedImage ? (selected?.id ?? "legacy") : null;
+      if (isSettingsPreview || randomMode === "manual") {
+        applyImage(layer, cachedImage || data.bgImage || "", blur);
+        if (isSettingsPreview && randomMode !== previousMode && randomMode !== "manual" &&
+          (!cachedImage || (randomMode === "daily" && cache?.day !== randomBackground.localDay()))) {
+          requestRandomBackground(cache);
         }
+        return;
+      }
 
-        applyImage(layer, cached, blur);
+      const lastShownId = sessionStorage.getItem(lastRandomImageKey);
 
-        // Preload the next image for a fresh visit, rather than every preview edit.
-        if (revision === 1) {
-          fetchRandomImageAsDataURL()
-            .then((img) => storage.set({ [RANDOM_KEY]: img }))
-            .catch((error) => console.warn("Random cache failed:", error));
+      let shouldRefresh = randomMode !== previousMode;
+      let useCachedImage = shouldRefresh;
+      if (randomMode === "daily") {
+        useCachedImage = true;
+        const nextMidnight = new Date();
+        nextMidnight.setHours(24, 0, 0, 0);
+        midnightTimer = setTimeout(() => updateBackground(true), nextMidnight - Date.now());
+        shouldRefresh = (shouldRefresh || checkDaily) &&
+          (!cachedImage || cache?.day !== randomBackground.localDay());
+      } else if (shouldRefresh) {
+        // A quick reload can happen before the previous visit's preload finishes.
+        waitingForRandomImage = !cachedImage || (previousMode === undefined && imageId === lastShownId);
+      } else if (cachedImage && imageId !== lastShownId &&
+        (waitingForRandomImage || cache?.kind === "current")) {
+        useCachedImage = true;
+        waitingForRandomImage = false;
+        shouldRefresh = true;
+      }
+      if (useCachedImage) {
+        shownRandomImage = cachedImage;
+        if (imageId !== null) {
+          if (imageId !== lastShownId) sessionStorage.setItem(lastRandomImageKey, imageId);
+          if (displayed?.id !== imageId) storage.set({ [displayedKey]: { id: imageId, image: cachedImage } });
         }
       }
+      applyImage(layer, shownRandomImage || data.bgImage || "", blur);
+
+      if (shouldRefresh) requestRandomBackground(cache);
     });
   }
 
   updateBackground();
   for (const key of Object.keys(backgroundDefaults)) {
-    storage.watch(key, updateBackground);
+    storage.watch(key, () => updateBackground());
   }
+  storage.watch(cacheKey, () => updateBackground());
+  storage.watch(displayedKey, () => {
+    if (isSettingsPreview || randomMode === "manual") updateBackground();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && randomMode === "daily") updateBackground(true);
+  });
   storage.watch("starsAnimation", (enabled) => {
     starsAnimationEnabled = enabled !== false;
     updateStarsAnimation();
@@ -628,7 +685,7 @@ if (isPreview) document.getElementById("previewPrompt").hidden = false;
   storage.get(
     ["redirectEnabled", "redirectUrl"],
     (data) => {
-      if (storage.isExtension && !isPreview && data.redirectEnabled && data.redirectUrl) {
+      if (storage.isExtension && !isPreview && !isSettingsPreview && data.redirectEnabled && data.redirectUrl) {
         window.location.href = data.redirectUrl;
       }
     }

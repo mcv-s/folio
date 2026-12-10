@@ -262,7 +262,7 @@
 
 
 
-  window.folioStorage = {
+  globalThis.folioStorage = {
     isExtension: Boolean(chromeStorage),
     get,
     set,

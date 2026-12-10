@@ -475,46 +475,112 @@ brightnessSlider.addEventListener("blur", () => {
 
 
 
+// ===== NEW TAB PREVIEW =====
+const newtabPreview = document.getElementById("newtabPreview");
+const newtabSnapshot = document.getElementById("newtabSnapshot");
+const previewWrapper = newtabPreview.parentElement;
+const randomBackground = window.folioRandomBackground;
+let previewWidth = 1280;
+let previewHeight = 720;
+let snapshotTimer;
+
+function scaleNewtabPreview() {
+  newtabPreview.style.transform = `scale(${previewWrapper.clientWidth / previewWidth})`;
+}
+
+function sizeNewtabPreview(width = previewWidth, height = previewHeight) {
+  if (width > 0 && height > 0) {
+    previewWidth = width;
+    previewHeight = height;
+  }
+  previewWrapper.style.aspectRatio = `${previewWidth} / ${previewHeight}`;
+  newtabPreview.width = previewWidth;
+  newtabPreview.height = previewHeight;
+  scaleNewtabPreview();
+}
+
+function sizePreviewToWindow() {
+  sizeNewtabPreview(window.innerWidth, window.innerHeight);
+}
+
+function showRenderedPreview(tab) {
+  if (isTab) {
+    sizePreviewToWindow();
+    window.addEventListener("resize", sizePreviewToWindow);
+  } else {
+    sizeNewtabPreview(tab?.width, tab?.height);
+  }
+  new ResizeObserver(scaleNewtabPreview).observe(previewWrapper);
+  newtabPreview.src = runtimeGetURL("newtab.html?settingsPreview=1");
+}
+
+async function isFolioTab(tab) {
+  if (!Number.isInteger(tab?.id)) return false;
+  const folioURL = runtimeGetURL("newtab.html");
+  if (tab.url?.split(/[?#]/, 1)[0] === folioURL) return true;
+
+  // The tab URL can be the browser's New Tab URL even when Folio renders the document.
+  const contexts = await chrome.runtime.getContexts?.({
+    tabIds: [tab.id], frameIds: [0]
+  });
+  return contexts?.some(({ documentUrl }) => documentUrl?.split(/[?#]/, 1)[0] === folioURL) ?? false;
+}
+
+async function captureFolioTab(tab) {
+  const screenshot = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "jpeg", quality: 82 });
+  const [active] = await chrome.tabs.query({ active: true, windowId: tab.windowId });
+  if (active?.id !== tab.id || !(await isFolioTab(active))) return;
+  newtabSnapshot.src = screenshot;
+  newtabSnapshot.hidden = false;
+  newtabPreview.hidden = true;
+}
+
+function scheduleSnapshot(tab) {
+  clearTimeout(snapshotTimer);
+  snapshotTimer = setTimeout(async () => {
+    try {
+      const [active] = await chrome.tabs.query({ active: true, windowId: tab.windowId });
+      if (active?.id === tab.id && await isFolioTab(active)) await captureFolioTab(active);
+    } catch (error) {
+      console.warn("Folio: Could not update the new tab snapshot:", error);
+    }
+  }, 650);
+}
+
+async function initializeNewtabPreview() {
+  let tab;
+  if (!isTab && storage.isExtension && chrome.tabs?.captureVisibleTab) {
+    try {
+      [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (await isFolioTab(tab)) await captureFolioTab(tab);
+    } catch (error) {
+      console.warn("Folio: Could not capture the new tab snapshot:", error);
+    }
+  }
+  if (newtabSnapshot.hidden) {
+    showRenderedPreview(tab);
+    return;
+  }
+
+  const previewKeys = [
+    "bgImage", "bgEnabled", "bgBrightness", "bgBlur", "bgUseImageLink", "bgImageLink",
+    "starsAnimation", "showSearchBar", "selectedAI", "showHistory", "customCSS", "customCSSEnabled",
+    "integrations", "24hourTime", "widgetGridSnap", randomBackground.enabledKey,
+    randomBackground.rotateKey, randomBackground.dailyKey, randomBackground.cacheKey
+  ];
+  const refresh = () => scheduleSnapshot(tab);
+  previewKeys.forEach((key) => storage.watch(key, refresh));
+  window.addEventListener("storage", (event) => {
+    if (event.storageArea === localStorage && event.key === "widgetState") refresh();
+  });
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", refresh);
+}
+
+initializeNewtabPreview();
+
 // ===== BACKGROUND IMAGE STORAGE =====
 const BG_KEY = "bgImage";
-
-// elements
 const bgUpload = document.getElementById("bgUpload");
-
-// create preview element (insert above upload button)
-// wrapper gives us proper cropping behavior
-const previewWrapper = document.createElement("div");
-previewWrapper.style.width = "100%";
-previewWrapper.style.aspectRatio = "16 / 9";
-previewWrapper.style.borderRadius = "10px";
-previewWrapper.style.overflow = "hidden";
-previewWrapper.style.marginBottom = "8px";
-
-previewWrapper.style.display = "none";
-
-// actual image
-const preview = document.createElement("img");
-preview.style.width = "100%";
-preview.style.height = "100%";
-preview.style.objectFit = "cover";
-preview.style.display = "none";
-
-// build structure
-previewWrapper.appendChild(preview);
-
-const uploadBtn = bgUpload.closest(".upload-btn");
-uploadBtn.parentNode.insertBefore(previewWrapper, uploadBtn);
-
-// load saved image
-observeSetting(BG_KEY, (img) => {
-  if (img) {
-    preview.src = img;
-    preview.style.display = "block";
-    previewWrapper.style.display = "block";
-  } else {
-    previewWrapper.style.display = "none";
-  }
-});
 
 // when user uploads image
 bgUpload.addEventListener("change", (e) => {
@@ -543,12 +609,10 @@ const blurSlider = document.getElementById("blurSlider");
 // restore
 observeSetting(BLUR_KEY, (value) => {
   if (document.activeElement !== blurSlider) blurSlider.value = value ?? 15;
-  preview.style.filter = `blur(${blurSlider.value}px)`;
 });
 blurSlider.addEventListener("blur", () => {
   storage.get(BLUR_KEY, (data) => {
     blurSlider.value = data[BLUR_KEY] ?? 15;
-    preview.style.filter = `blur(${blurSlider.value}px)`;
   });
 });
 
@@ -558,7 +622,6 @@ blurSlider.addEventListener("input", (e) => {
   storage.set({
     [BLUR_KEY]: value
   });
-  preview.style.filter = `blur(${value}px)`;
 });
 
 
@@ -572,9 +635,68 @@ blurSlider.addEventListener("input", (e) => {
 
 
 
-// ===== RANDOM BACKGROUND (CHROME STORAGE) =====
-const RANDOM_KEY = "bgRandom";
-bindToggle("toggleRandom", RANDOM_KEY);
+// ===== RANDOM BACKGROUND =====
+const randomToggle = document.getElementById("toggleRandom");
+const randomOnPageRefresh = document.getElementById("toggleRandomOnPageRefresh");
+const randomOnceADay = document.getElementById("toggleRandomOnceADay");
+const refreshRandomImage = document.getElementById("refreshRandomImage");
+const randomImageStatus = document.getElementById("randomImageStatus");
+let refreshingRandomImage = false;
+let pageRefreshEnabled = true;
+
+function updateRandomControls() {
+  randomOnPageRefresh.disabled = randomOnceADay.checked;
+  randomOnPageRefresh.checked = !randomOnceADay.checked && pageRefreshEnabled;
+  refreshRandomImage.disabled = refreshingRandomImage || !bgToggle.checked || !randomToggle.checked;
+}
+
+observeSetting(randomBackground.dailyKey, (enabled) => {
+  randomOnceADay.checked = enabled === true;
+  updateRandomControls();
+});
+randomOnceADay.addEventListener("change", () => {
+  storage.set({ [randomBackground.dailyKey]: randomOnceADay.checked });
+  updateRandomControls();
+});
+observeSetting(randomBackground.rotateKey, (enabled) => {
+  pageRefreshEnabled = enabled !== false;
+  updateRandomControls();
+});
+randomOnPageRefresh.addEventListener("change", () => {
+  pageRefreshEnabled = randomOnPageRefresh.checked;
+  storage.set({ [randomBackground.rotateKey]: pageRefreshEnabled });
+  updateRandomControls();
+});
+
+observeSetting(randomBackground.enabledKey, (enabled) => {
+  randomToggle.checked = enabled === true;
+  updateRandomControls();
+});
+observeSetting(BG_ENABLED_KEY, updateRandomControls);
+randomToggle.addEventListener("change", () => {
+  storage.set({ [randomBackground.enabledKey]: randomToggle.checked });
+  updateRandomControls();
+});
+bgToggle.addEventListener("change", updateRandomControls);
+
+refreshRandomImage.addEventListener("click", async () => {
+  refreshingRandomImage = true;
+  updateRandomControls();
+  randomImageStatus.hidden = false;
+  randomImageStatus.textContent = "Refreshing image…";
+
+  try {
+    const refreshed = await randomBackground.refresh({ manual: true });
+    randomImageStatus.textContent = refreshed ? "Image refreshed." : "";
+  } catch (error) {
+    console.warn("Folio: Failed to refresh random background:", error);
+    randomImageStatus.textContent = "Couldn’t refresh the image. Try again.";
+  } finally {
+    refreshingRandomImage = false;
+    randomImageStatus.hidden = !randomImageStatus.textContent;
+    updateRandomControls();
+  }
+});
 
 
 

@@ -2162,7 +2162,7 @@ function eventHTML(event) {
 
 
 
-export async function init(calendar) {
+export async function init(calendar, { preview = false } = {}) {
 
 
   if (!calendar || !calendar.calendarLinks)
@@ -2313,10 +2313,7 @@ export async function init(calendar) {
        * Save the already-expanded events.
        */
 
-      saveCalendarCache(
-        calendar,
-        events
-      );
+      if (!preview) saveCalendarCache(calendar, events);
 
 
       /*
@@ -2747,6 +2744,7 @@ export async function init(calendar) {
    */
 
   loadCalendarFromNetwork();
+  if (preview) return;
 
 
   /*

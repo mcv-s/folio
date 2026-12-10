@@ -71,6 +71,31 @@
       color: var(--muted2);
     }
 
+    .newtab-preview {
+      position: relative;
+      aspect-ratio: 16 / 9;
+      overflow: hidden;
+      border-radius: 10px;
+      margin-bottom: 8px;
+      background: var(--bg);
+    }
+
+    .newtab-preview iframe {
+      position: absolute;
+      inset: 0 auto auto 0;
+      border: 0;
+      transform-origin: top left;
+      pointer-events: none;
+    }
+
+    .newtab-preview img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
     #previewBanner:not([hidden]) {
       display: flex;
       align-items: flex-start;
@@ -124,6 +149,11 @@
 
     button:hover {
       opacity: 0.8;
+    }
+
+    #refreshRandomImage:disabled {
+      cursor: default;
+      opacity: 0.5;
     }
 
     .hint {
@@ -381,7 +411,7 @@
     padding:8px 14px;
     white-space:nowrap;
   ">
-      Open ↗
+      Open <i class="ph ph-arrow-square-out"></i>
     </button>
   </div>
 
@@ -399,6 +429,11 @@
   <!-- BACKGROUND -->
   <div class="card">
     <div class="title">Background</div>
+
+    <div class="newtab-preview">
+      <img id="newtabSnapshot" alt="Snapshot of the open Folio tab" hidden>
+      <iframe id="newtabPreview" title="Folio new tab preview" tabindex="-1" inert></iframe>
+    </div>
 
     <label class="upload-btn">
       Upload Image
@@ -419,14 +454,7 @@
 
 
 
-    <div class="row">
-      <span>Randomize Background Image?</span>
-      <label class="switch">
-        <input type="checkbox" id="toggleRandom">
-        <span class="slider"></span>
-      </label>
-    </div>
-    <div class="info">Random images from https://picsum.photos/1920/1080</div>
+
 
     <label class="row">
       <span>Stars animation</span>
@@ -435,6 +463,45 @@
         <span class="slider"></span>
       </span>
     </label>
+
+
+    <hr>
+    <div class="title">Random Images</div>
+
+
+    <div class="row">
+      <span>Random Background Image?</span>
+      <label class="switch">
+        <input type="checkbox" id="toggleRandom">
+        <span class="slider"></span>
+      </label>
+    </div>
+    <div class="info">Random images from https://picsum.photos/1920/1080</div>
+
+
+    <label class="row">
+      <span>New image on page refresh</span>
+      <span class="switch">
+        <input type="checkbox" id="toggleRandomOnPageRefresh" role="switch" checked>
+        <span class="slider"></span>
+      </span>
+    </label>
+
+    <div class="row">
+      <span>Change image daily</span>
+      <label class="switch">
+        <input type="checkbox" id="toggleRandomOnceADay" aria-label="Only change once a day">
+        <span class="slider"></span>
+      </label>
+    </div>
+
+
+
+    <button id="refreshRandomImage" type="button" disabled>
+      Refresh Image Now <i class="ph ph-arrow-clockwise" aria-hidden="true"></i>
+    </button>
+    <div id="randomImageStatus" class="hint" role="status" hidden></div>
+
 
 
 
@@ -476,7 +543,8 @@
 
 
 
-    <br><div class="title">Background Blur</div>
+    <br>
+    <div class="title">Background Brightness</div>
 
     <row>
       <output id="brightnessValue" for="brightnessSlider" hidden>50%</output>
@@ -654,7 +722,7 @@
     padding:8px 14px;
     white-space:nowrap;
   ">
-      Open ↗
+      Open <i class="ph ph-arrow-square-out"></i>
     </button>
   </div>
 
@@ -886,6 +954,7 @@
   <br><br>
 
   <script src="storage.js"></script>
+  <script src="randomBackground.js"></script>
   <script src="popup.js"></script>
 
 </body>

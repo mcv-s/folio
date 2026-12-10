@@ -1,6 +1,7 @@
 ﻿import { set24HourPreference } from "./widgetCore.js";
 
 const widgetStateKey = "widgetState";
+const isSettingsPreview = new URLSearchParams(location.search).get("settingsPreview") === "1";
 
 async function getWidgetDefinitions() {
   const res = await fetch("./widgetSettings.json");
@@ -73,7 +74,7 @@ async function loadEnabledWidgets(integrations, widgetDefinitions) {
     enabledWidgets.map(async (widget) => {
       try {
         const module = await import(`./widgets/${widget.module ?? widget.key}.js`);
-        await module.init?.(integrations[widget.key]);
+        await module.init?.(integrations[widget.key], { preview: isSettingsPreview });
       } catch (err) {
         console.error(`Failed to load widget module ${widget.key}:`, err);
       }
@@ -88,7 +89,7 @@ try {
   appliedWidgetSettings = activeWidgetSettings(data, widgetDefinitions);
   const integrations = data.integrations || {};
   set24HourPreference(data["24hourTime"] === true);
-  resetDisabledWidgetState(integrations, widgetDefinitions);
+  if (!isSettingsPreview) resetDisabledWidgetState(integrations, widgetDefinitions);
   await loadEnabledWidgets(integrations, widgetDefinitions);
 } catch (error) {
   console.error("Widget bootstrap failed:", error);
