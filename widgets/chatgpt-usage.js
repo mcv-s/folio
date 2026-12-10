@@ -3,6 +3,7 @@ import { createWidget } from "../widgetCore.js";
 
 
 export async function init(chatgpt_usage) {
+  if (!globalThis.chrome?.storage?.local) return;
 
 
 

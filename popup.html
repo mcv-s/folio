@@ -7,6 +7,7 @@
   <title>Folio: Settings</title>
 
   <link rel="stylesheet" href="styleVars.css">
+  <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css" media="not all" id="previewIcons">
   <style>
     body {
       margin: 0 auto;
@@ -67,6 +68,22 @@
       font-weight: 700;
       margin-bottom: 8px;
       color: var(--muted2);
+    }
+
+    #previewBanner:not([hidden]) {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      border: 1px solid var(--border);
+    }
+
+    #previewBanner > i {
+      font-size: 18px;
+    }
+
+    #previewBanner .title-2,
+    #previewBanner .hint {
+      margin: 0 0 4px;
     }
 
     textarea {
@@ -193,6 +210,16 @@
 
     input:checked+.slider:before {
       transform: translateX(16px);
+    }
+
+    input:disabled+.slider {
+      cursor: not-allowed;
+      opacity: 0.45;
+    }
+
+    input:focus-visible+.slider {
+      outline: 2px solid var(--text);
+      outline-offset: 2px;
     }
 
     /* Advanced dropdown */
@@ -358,23 +385,14 @@
   </div>
 
 
-  <div id="previewBanner" class="card" style="display:flex;align-items:center;justify-content:space-between;">
+  <aside id="previewBanner" class="card" aria-labelledby="previewBannerTitle" hidden>
+    <i class="ph ph-warning-circle" aria-hidden="true"></i>
     <div>
-      <div class="title" style="margin-bottom:2px;">Preview</div>
-      <div class="hint" style="margin:0;">This is a preview, some features may not work.</div>
-      <br>
-      <div class="hint" style="margin:0;">You must refresh the new tab page for changes to take place.</div>
-
+      <div id="previewBannerTitle" class="title-2">Preview settings</div>
+      <p class="hint">Some features may be unavailable in this preview.</p>
+      <p class="hint">Refresh the new-tab preview to see add-on changes.</p>
     </div>
-    <button id="openActualTabButton" style="
-    width:auto;
-    margin:0;
-    padding:8px 14px;
-    white-space:nowrap;
-  ">
-      Open Linked New Tab Page ↗
-    </button>
-  </div>
+  </aside>
 
 
 
@@ -409,6 +427,15 @@
       </label>
     </div>
     <div class="info">Random images from https://picsum.photos/1920/1080</div>
+
+    <label class="row">
+      <span>Stars animation</span>
+      <span class="switch">
+        <input type="checkbox" role="switch" id="starsAnimationToggle" disabled>
+        <span class="slider"></span>
+      </span>
+    </label>
+
     <hr>
     <div class="title">Image Link</div>
 
@@ -756,11 +783,16 @@
       <div style="margin-top:12px;">
         <div class="title">Custom CSS</div>
 
-        <textarea id="cssBox" placeholder="Write custom CSS for your new tab..." style="min-height: 180px;"></textarea>
+        <label class="row">
+          <span>Enable custom CSS</span>
+          <span class="switch">
+            <input type="checkbox" role="switch" id="customCSSToggle" checked>
+            <span class="slider"></span>
+          </span>
+        </label>
 
-        <button id="saveCss">Save CSS</button>
-
-        <div class="hint">Applied automatically on new tab</div>
+        <textarea id="cssBox" aria-label="Custom CSS" aria-describedby="customCSSHint" placeholder="Write custom CSS for your new tab..." style="min-height: 180px;"></textarea>
+        <div class="hint" id="customCSSHint">Edits save automatically.</div>
       </div>
 
 

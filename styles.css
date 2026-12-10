@@ -7,16 +7,56 @@ body {
     font-family: system-ui, -apple-system, sans-serif;
 }
 
-body::after {
-    content: "";
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    background: radial-gradient(circle at center, rgba(0, 0, 0, 0) 50%, rgba(0, 0, 0, 0.05) 100%);
+#c:not([hidden]) {
+    display: block;
 }
 
-canvas {
-    display: block;
+.preview-prompt:not([hidden]) {
+    position: fixed;
+    top: 20px;
+    left: 20px;
+    z-index: 90;
+    box-sizing: border-box;
+    max-width: calc(100% - 40px);
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 14px;
+    border-radius: 14px;
+    background: rgba(33, 33, 33, 0.78);
+    backdrop-filter: blur(18px) saturate(120%);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+    color: white;
+    font-size: 13px;
+}
+
+.preview-prompt-icon {
+    font-size: 18px;
+}
+
+.preview-prompt p {
+    margin: 4px 0 10px;
+}
+
+.preview-prompt a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    color: inherit;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.preview-prompt a:hover {
+    background: rgba(127, 127, 127, 0.24);
+}
+
+.preview-prompt a:focus-visible {
+    outline-offset: 3px;
 }
 
 .center-ui {
@@ -36,6 +76,15 @@ canvas {
     gap: 10px;
     width: 100%;
     flex-shrink: 0;
+}
+
+#searchBar[inert] {
+    visibility: hidden;
+}
+
+#searchBar[hidden],
+.ai-bubble[hidden] {
+    display: none;
 }
 
 .ai-bubble {
@@ -350,6 +399,12 @@ canvas {
     html,
     body {
         background: #f0f0f0;
+    }
+
+    .preview-prompt:not([hidden]) {
+        background: rgba(255, 255, 255, 0.85);
+        border-color: rgba(0, 0, 0, 0.08);
+        color: #222;
     }
 
     .ai-bubble {

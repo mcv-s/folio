@@ -28,6 +28,9 @@
 
 const hasChromeTabs = typeof chrome !== "undefined" && chrome?.tabs?.create;
 const runtimeGetURL = typeof chrome !== "undefined" && chrome?.runtime?.getURL ? chrome.runtime.getURL.bind(chrome.runtime) : (path) => path;
+const pageParams = new URLSearchParams(location.search);
+const isPreview = pageParams.get("preview") === "1";
+const isTab = isPreview || pageParams.has("tab");
 
 // ===== STORAGE KEYS =====
 const ENTER_KEY = "enterLaunch";
@@ -105,15 +108,31 @@ window.matchMedia('(prefers-color-scheme: light)')
 
 // ===== CUSTOM CSS STORAGE =====
 const cssBox = document.getElementById("cssBox");
+const customCSSToggle = document.getElementById("customCSSToggle");
+let customCSSSaveTimer;
 
-storage.get("customCSS", (data) => {
-  cssBox.value = data.customCSS || "";
+storage.get(["customCSS", "customCSSEnabled"], ({ customCSS, customCSSEnabled }) => {
+  cssBox.value = customCSS || "";
+  customCSSToggle.checked = customCSSEnabled !== false;
 });
 
-document.getElementById("saveCss").addEventListener("click", () => {
-  storage.set({
-    customCSS: cssBox.value
-  });
+function savePendingCustomCSS() {
+  if (customCSSSaveTimer === undefined) return;
+  clearTimeout(customCSSSaveTimer);
+  customCSSSaveTimer = undefined;
+  storage.set({ customCSS: cssBox.value });
+}
+
+cssBox.addEventListener("input", () => {
+  clearTimeout(customCSSSaveTimer);
+  customCSSSaveTimer = setTimeout(savePendingCustomCSS, 400);
+});
+cssBox.addEventListener("blur", savePendingCustomCSS);
+window.addEventListener("pagehide", savePendingCustomCSS);
+
+customCSSToggle.addEventListener("change", () => {
+  savePendingCustomCSS();
+  storage.set({ customCSSEnabled: customCSSToggle.checked });
 });
 
 
@@ -243,9 +262,7 @@ async function loadAIProviders() {
 
   try {
 
-    const response = await fetch(
-      chrome.runtime.getURL("aiProviders.json")
-    );
+    const response = await fetch("aiProviders.json");
 
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}`);
@@ -308,6 +325,14 @@ function populateAIProviderSelector() {
 
   const savedAI =
     localStorage.getItem(AI_PROVIDER_KEY);
+
+  if (isPreview) {
+    storage.get(AI_PROVIDER_KEY, (data) => {
+      const provider = data[AI_PROVIDER_KEY] ?? savedAI;
+      aiProviderSelect.value = AI_MAP[provider] ? provider : "chatgpt";
+    });
+    return;
+  }
 
   let selectedAI =
     savedAI || "chatgpt";
@@ -429,24 +454,50 @@ loadAIProviders();
 // Image enabled storage
 
 const BG_ENABLED_KEY = "bgEnabled";
+const STARS_ANIMATION_KEY = "starsAnimation";
 const BG_USE_LINK_KEY = "bgUseImageLink";
 const BG_LINK_KEY = "bgImageLink";
 const bgToggle = document.getElementById("bgToggle");
+const starsAnimationToggle = document.getElementById("starsAnimationToggle");
 const bgLinkToggle = document.getElementById("bgLinkToggle");
 const bgLinkInput = document.getElementById("bgLink");
+let starsAnimationEnabled = true;
+
+function updateStarsAnimationToggle() {
+  starsAnimationToggle.disabled = bgToggle.checked;
+  starsAnimationToggle.checked = starsAnimationEnabled && !bgToggle.checked;
+}
 
 // restore state
-storage.get([BG_ENABLED_KEY, BG_USE_LINK_KEY, BG_LINK_KEY], (data) => {
-  bgToggle.checked = data[BG_ENABLED_KEY] === true;
+storage.get([BG_ENABLED_KEY, STARS_ANIMATION_KEY, BG_USE_LINK_KEY, BG_LINK_KEY], (data) => {
+  bgToggle.checked = data[BG_ENABLED_KEY] === undefined || data[BG_ENABLED_KEY] === true;
   bgLinkToggle.checked = data[BG_USE_LINK_KEY] === true;
   bgLinkInput.value = data[BG_LINK_KEY] || "";
+  starsAnimationEnabled = data[STARS_ANIMATION_KEY] !== false;
+  updateStarsAnimationToggle();
+});
+
+storage.watch(BG_ENABLED_KEY, (enabled = true) => {
+  bgToggle.checked = enabled === true;
+  updateStarsAnimationToggle();
+});
+
+storage.watch(STARS_ANIMATION_KEY, (enabled) => {
+  starsAnimationEnabled = enabled !== false;
+  updateStarsAnimationToggle();
 });
 
 // save state on change
 bgToggle.addEventListener("change", (e) => {
+  updateStarsAnimationToggle();
   storage.set({
     [BG_ENABLED_KEY]: e.target.checked
   });
+});
+
+starsAnimationToggle.addEventListener("change", (e) => {
+  starsAnimationEnabled = e.target.checked;
+  storage.set({ [STARS_ANIMATION_KEY]: starsAnimationEnabled });
 });
 
 bgLinkToggle.addEventListener("change", (e) => {
@@ -900,9 +951,6 @@ redirectUrlInput.addEventListener("input", (e) => {
 
 
 // Opened as a full browser tab?
-const isTab = new URLSearchParams(location.search).has("tab");
-const isPreview = new URLSearchParams(location.search).has("preview");
-
 if (isTab) {
   document.getElementById("openInTab")?.remove();
   document.getElementById("popupBanner")?.remove();
@@ -937,7 +985,7 @@ if (isTab) {
 // Make button to open addons page actually work
 
 document.getElementById("openAddonsPageButton")?.addEventListener("click", () => {
-  const url = runtimeGetURL("addons.html?tab=1");
+  const url = runtimeGetURL(isPreview ? "addons.html?tab=1&preview=1" : "addons.html?tab=1");
 
   if (hasChromeTabs) {
     chrome.tabs.create({ url });
@@ -945,7 +993,7 @@ document.getElementById("openAddonsPageButton")?.addEventListener("click", () =>
     window.open(url, "_blank");
   }
 
-  window.close();
+  if (!isPreview) window.close();
 });
 
 
@@ -957,15 +1005,8 @@ document.getElementById("openAddonsPageButton")?.addEventListener("click", () =>
 
 
 if (isPreview) {
-  document.getElementById("openActualTabButton")?.addEventListener("click", () => {
-    const url = runtimeGetURL("newtab.html?preview=1");
-
-    document.getElementById("previewBanner")?.remove();
-    window.open(url, "_blank");
-
-  });
-} else {
-  document.getElementById("previewBanner")?.remove();
+  document.getElementById("previewBanner").hidden = false;
+  document.getElementById("previewIcons").media = "all";
 }
 
 

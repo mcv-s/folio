@@ -1,7 +1,10 @@
 (function () {
-  const chromeStorage = typeof chrome !== "undefined" && chrome?.storage?.local;
+  const extension = globalThis.chrome;
+  const chromeStorage = extension?.runtime?.id && extension.storage?.local;
+  const isPreview = new URLSearchParams(location.search).get("preview") === "1";
   const prefix = "folio_";
   const widgetStateKey = "widgetState";
+  const watchers = Object.create(null);
 
   function getPrefixedKey(key) {
     return prefix + key;
@@ -43,7 +46,7 @@
 
   function get(keys, callback) {
     if (chromeStorage) {
-      chrome.storage.local.get(keys, callback);
+      chromeStorage.get(keys, callback);
       return;
     }
 
@@ -78,22 +81,33 @@
 
   function set(items, callback) {
     if (chromeStorage) {
-      chrome.storage.local.set(items, callback);
+      chromeStorage.set(items, callback);
       return;
     }
 
+    const changes = [];
     Object.entries(items).forEach(([key, value]) => {
-      localStorage.setItem(getPrefixedKey(key), serializeValue(value));
+      const storageKey = getPrefixedKey(key);
+      const serialized = serializeValue(value);
+      if (localStorage.getItem(storageKey) === serialized) return;
+      localStorage.setItem(storageKey, serialized);
+      changes.push([key, value]);
     });
 
-    if (typeof callback === "function") {
-      setTimeout(() => callback(items), 0);
+    if (isPreview && changes.length) {
+      // The browser's storage event only reaches other tabs on this origin.
+      setTimeout(() => {
+        changes.forEach(([key, value]) => notify(key, value));
+      }, 0);
     }
+    if (typeof callback === "function") setTimeout(() => callback(items), 0);
   }
 
 
 
-  const watchers = {};
+  function notify(key, value) {
+    watchers[key]?.forEach((callback) => callback(value));
+  }
 
   function watch(key, callback) {
 
@@ -104,33 +118,27 @@
     watchers[key].push(callback);
 
 
-    // Chrome extension mode
-    if (chromeStorage && !watch.watchRegistered) {
+    if (watch.watchRegistered) return;
 
-      chrome.storage.onChanged.addListener((changes, area) => {
-
-        if (area !== "local")
-          return;
-
-
-        Object.keys(changes).forEach((changedKey) => {
-
-          if (!watchers[changedKey])
-            return;
-
-
-          const value = changes[changedKey].newValue;
-
-          watchers[changedKey].forEach(fn => {
-            fn(value);
-          });
-
-        });
-
+    if (chromeStorage) {
+      extension.storage.onChanged.addListener((changes, area) => {
+        if (area !== "local") return;
+        Object.entries(changes).forEach(([key, change]) => notify(key, change.newValue));
       });
 
-      watch.watchRegistered = true;
+    } else {
+      window.addEventListener("storage", (event) => {
+        if (event.storageArea !== localStorage) return;
+        if (event.key === null) {
+          Object.keys(watchers).forEach((key) => notify(key, undefined));
+        } else if (event.key.startsWith(prefix)) {
+          const key = event.key.slice(prefix.length);
+          notify(key, parseValue(event.newValue));
+        }
+      });
     }
+
+    watch.watchRegistered = true;
   }
 
 
@@ -225,7 +233,7 @@
         const { [widgetStateKey]: widgetState, ...settings } = data;
 
         set(settings, () => {
-          if (chromeStorage && chrome.runtime.lastError) {
+          if (chromeStorage && extension.runtime.lastError) {
             finish(false);
             return;
           }
